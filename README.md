@@ -33,13 +33,16 @@ Danach <http://localhost:3000> öffnen. Beim ersten Aufruf erscheint die **Erste
 
 ## Online stellen (Supabase + Vercel)
 
-1. **Supabase**: Auf supabase.com ein Projekt anlegen, Region **Frankfurt (eu-central-1)**.
+1. **Supabase**: Auf supabase.com ein Projekt anlegen. Empfohlen ist die Region **Frankfurt (eu-central-1)**.
+   Das aktuelle Projekt liegt in **Tokio (ap-northeast-1)**. Deshalb laufen die Vercel-Funktionen per `vercel.json`
+   ebenfalls in Tokio (`hnd1`), damit Datenbank und App nah beieinander sind. Bei einem Umzug nach Frankfurt dort `fra1` eintragen.
    Unter *Connect → ORMs → Prisma* stehen die beiden Verbindungs-URLs:
    - `DATABASE_URL`: Transaction Pooler (Port 6543, mit `?pgbouncer=true&connection_limit=1`)
    - `DIRECT_URL`: Session Pooler (Port 5432)
 2. **Tabellen** werden beim Build automatisch angelegt bzw. aktualisiert (`prisma migrate deploy` ist Teil von `npm run build`).
 3. **Vercel**: Das GitHub-Repo importieren und unter *Environment Variables* `DATABASE_URL`, `DIRECT_URL` und `AUTH_SECRET` setzen.
    Für `AUTH_SECRET` einen zufälligen String verwenden, z. B. aus `openssl rand -base64 32`.
+   Das Datenbank-Passwort sollte nur Buchstaben und Zahlen enthalten, sonst muss es in der URL kodiert werden.
 4. Die Vercel-URL öffnen, die Ersteinrichtung durchlaufen und unter **Team** die Kollegen anlegen.
 
 ## Projektstruktur
