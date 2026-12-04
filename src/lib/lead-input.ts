@@ -1,4 +1,4 @@
-import { AgeRange, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
+import { AgeRange, ColorType, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { normalizedKeys } from "./duplicates";
 
@@ -40,13 +40,14 @@ const leadObject = z.object({
     zip: optStr,
     city: optStr,
     source: optEnum(LeadSource),
-    referredBy: optStr,
+    sourceDetail: optStr,
     status: z.nativeEnum(LeadStatus).optional(),
     coreBusiness: z.array(z.nativeEnum(CoreBusiness)).default([]),
     employeeCount: optInt,
     propertyCount: optInt,
     unitCount: optInt,
     ageRange: optEnum(AgeRange),
+    colorType: optEnum(ColorType),
     ownerId: optStr,
   });
 
@@ -57,8 +58,8 @@ export const leadSchema = leadObject
   })
   .transform((d) => ({
     ...d,
-    // Empfohlen von nur bei Quelle "Empfehlung"
-    referredBy: d.source === "EMPFEHLUNG" ? d.referredBy : null,
+    // Detail zur Quelle nur, wenn eine Quelle gewählt ist
+    sourceDetail: d.source ? d.sourceDetail : null,
   }));
 
 export type LeadInput = z.infer<typeof leadSchema>;

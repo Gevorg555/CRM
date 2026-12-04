@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import type { ActivityFormState } from "@/app/actions/leads";
-import { OUTCOME_LABELS, entries } from "@/lib/labels";
+import { BLOCK_OPTIONS, OUTCOME_LABELS, entries } from "@/lib/labels";
 import { DateTimeInput, quickDate } from "./datetime-input";
 import { Alert, btn, cx, inputCls } from "./ui";
 
@@ -13,29 +13,46 @@ const TYPES = [
   { v: "NOTIZ", label: "📝 Notiz" },
 ] as const;
 
-export function ActivityForm({ action }: { action: (s: ActivityFormState, fd: FormData) => Promise<ActivityFormState> }) {
+export function ActivityForm({
+  action,
+  blacklisted,
+}: {
+  action: (s: ActivityFormState, fd: FormData) => Promise<ActivityFormState>;
+  blacklisted?: boolean;
+}) {
   const [state, formAction] = useActionState(action, undefined);
   // Nach erfolgreichem Speichern Formular neu aufbauen (leeren)
-  return <Inner key={state?.ok ?? 0} state={state} formAction={formAction} />;
+  return <Inner key={state?.ok ?? 0} state={state} formAction={formAction} blacklisted={blacklisted} />;
 }
 
-function Inner({ state, formAction }: { state: ActivityFormState; formAction: (fd: FormData) => void }) {
+function Inner({
+  state,
+  formAction,
+  blacklisted,
+}: {
+  state: ActivityFormState;
+  formAction: (fd: FormData) => void;
+  blacklisted?: boolean;
+}) {
   const [pending, startTransition] = useTransition();
-  const [type, setType] = useState<string>("KONTAKTIERT");
+  const [type, setType] = useState<string>(blacklisted ? "NOTIZ" : "KONTAKTIERT");
   const [outcome, setOutcome] = useState<string>("");
   const [followUp, setFollowUp] = useState(false);
   const [followDefault, setFollowDefault] = useState(quickDate(1));
+  const [blockDays, setBlockDays] = useState("");
 
   const today = new Date().toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
-  const needsDate = outcome === "RUECKRUF" || outcome === "TERMIN_SETTING" || outcome === "TERMIN_CLOSING";
-  const showFollow = (type === "KONTAKTIERT" && needsDate) || followUp;
-  const dateLabel =
-    outcome === "RUECKRUF" ? "Rückruf am" : outcome.startsWith("TERMIN") ? "Termin am" : "Wiedervorlage am";
+  const isContact = type === "KONTAKTIERT";
+  const isBlacklist = isContact && outcome === "BLACKLIST";
+  const needsDate = isContact && (outcome === "RUECKRUF" || outcome === "TERMIN_SETTING" || outcome === "TERMIN_CLOSING");
+  const showFollow = !isBlacklist && (needsDate || followUp);
+  const dateLabel = outcome === "RUECKRUF" ? "Rückruf am" : outcome.startsWith("TERMIN") ? "Termin am" : "Wiedervorlage am";
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (isBlacklist && !confirm("Lead auf die Blacklist setzen? Offene Wiedervorlagen werden gelöscht.")) return;
         const fd = new FormData(e.currentTarget);
         startTransition(() => formAction(fd));
       }}
@@ -59,34 +76,57 @@ function Inner({ state, formAction }: { state: ActivityFormState; formAction: (f
         <span className="ml-auto text-xs text-zinc-500">📅 {today} (automatisch)</span>
       </div>
 
-      {type === "KONTAKTIERT" && (
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {entries(OUTCOME_LABELS).map(([k, l]) => (
-            <label
-              key={k}
-              className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"
-            >
-              <input
-                type="radio"
-                name="outcome"
-                value={k}
-                checked={outcome === k}
-                onChange={() => {
-                  setOutcome(k);
-                  setFollowDefault(quickDate(k === "RUECKRUF" ? 1 : 7, k === "RUECKRUF" ? 10 : 9));
+      {isContact && (
+        <div>
+          <div className="mb-1 text-xs text-zinc-500">Ergebnis (optional, nochmal klicken zum Abwählen)</div>
+          <input type="hidden" name="outcome" value={outcome} />
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {entries(OUTCOME_LABELS).map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={outcome === k}
+                onClick={() => {
+                  const next = outcome === k ? "" : k;
+                  setOutcome(next);
+                  if (next) setFollowDefault(quickDate(next === "RUECKRUF" ? 1 : 7, next === "RUECKRUF" ? 10 : 9));
                 }}
-                className="accent-indigo-600"
-              />
-              {l}
-            </label>
-          ))}
+                className={cx(
+                  "flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-sm",
+                  outcome === k
+                    ? k === "BLACKLIST"
+                      ? "border-red-500 bg-red-50 font-medium text-red-800"
+                      : "border-indigo-500 bg-indigo-50 font-medium text-indigo-800"
+                    : k === "BLACKLIST"
+                      ? "border-red-200 text-red-700 hover:bg-red-50"
+                      : "border-zinc-200 text-zinc-700 hover:bg-zinc-50",
+                )}
+              >
+                <span
+                  className={cx(
+                    "h-3.5 w-3.5 shrink-0 rounded-full border",
+                    outcome === k ? (k === "BLACKLIST" ? "border-red-600 bg-red-600" : "border-indigo-600 bg-indigo-600") : "border-zinc-400",
+                  )}
+                />
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      {type === "KONTAKTIERT" && outcome === "TERMIN_CLOSING" && (
+      {isContact && outcome === "TERMIN_CLOSING" && (
         <Alert kind="warn">Der Lead wird automatisch auf <b>Closing</b> gesetzt.</Alert>
       )}
-      {type === "KONTAKTIERT" && outcome === "KEIN_INTERESSE" && (
+      {isContact && outcome === "TERMIN_SETTING" && (
+        <Alert kind="warn">Der Lead wird auf <b>Setting</b> gesetzt (falls er noch davor steht).</Alert>
+      )}
+      {isBlacklist && (
+        <Alert kind="error">
+          Der Lead wird auf die <b>Blacklist</b> gesetzt: keine Anrufe/E-Mails mehr, offene Wiedervorlagen werden gelöscht.
+        </Alert>
+      )}
+      {isContact && outcome === "KEIN_INTERESSE" && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="markLost" defaultChecked className="accent-indigo-600" />
           Lead als <b>Verloren</b> markieren
@@ -96,7 +136,7 @@ function Inner({ state, formAction }: { state: ActivityFormState; formAction: (f
       <textarea
         name="note"
         rows={3}
-        placeholder={type === "KONTAKTIERT" ? "Notiz zum Gespräch (optional) …" : "Notiz …"}
+        placeholder={isContact ? "Notiz zum Gespräch …" : "Notiz …"}
         className={inputCls}
       />
 
@@ -104,7 +144,7 @@ function Inner({ state, formAction }: { state: ActivityFormState; formAction: (f
         <div className="grid gap-2 rounded-md bg-zinc-50 p-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-zinc-600">{dateLabel}</span>
-            <DateTimeInput key={followDefault} name="followUpDate" defaultValue={followDefault} required={needsDate && type === "KONTAKTIERT"} />
+            <DateTimeInput key={followDefault} name="followUpDate" defaultValue={followDefault} required={needsDate} />
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-zinc-600">Titel der Wiedervorlage (optional)</span>
@@ -130,15 +170,30 @@ function Inner({ state, formAction }: { state: ActivityFormState; formAction: (f
           </div>
         </div>
       ) : (
-        <button type="button" className={btn.ghost} onClick={() => setFollowUp(true)}>
-          ⏰ + Wiedervorlage setzen
-        </button>
+        !isBlacklist && (
+          <button type="button" className={btn.ghost} onClick={() => setFollowUp(true)}>
+            ⏰ + Wiedervorlage setzen
+          </button>
+        )
+      )}
+
+      {!isBlacklist && !blacklisted && (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+          🔒 Lead sperren für
+          <select name="blockDays" value={blockDays} onChange={(e) => setBlockDays(e.target.value)} className={cx(inputCls, "w-auto py-1")}>
+            <option value="">— keine Sperre —</option>
+            {BLOCK_OPTIONS.map((o) => (
+              <option key={o.days} value={o.days}>{o.label}</option>
+            ))}
+          </select>
+          {blockDays && <span className="text-xs text-zinc-500">Nach Ablauf erscheint automatisch eine Wiedervorlage.</span>}
+        </label>
       )}
 
       {state?.error && <Alert kind="error">{state.error}</Alert>}
       <div className="flex justify-end">
-        <button type="submit" className={btn.primary} disabled={pending}>
-          {pending ? "Speichern …" : "Eintrag speichern"}
+        <button type="submit" className={isBlacklist ? btn.danger : btn.primary} disabled={pending}>
+          {pending ? "Speichern …" : isBlacklist ? "Auf Blacklist setzen" : "Eintrag speichern"}
         </button>
       </div>
     </form>

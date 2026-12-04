@@ -1,4 +1,4 @@
-import type { AgeRange, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
+import type { AgeRange, ColorType, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
 import type { ImportRow } from "./import-fields";
 import { leadSchema } from "./lead-input";
 
@@ -8,19 +8,25 @@ export function mapSource(v?: string): LeadSource | "" {
   const s = lc(v);
   if (!s) return "";
   if (s.includes("empfehl") || s.includes("referral")) return "EMPFEHLUNG";
-  if (s.includes("web") || s.includes("online") || s.includes("formular")) return "WEBSITE";
-  if (s.includes("messe")) return "MESSE";
-  if (s.includes("kalt") || s.includes("cold")) return "KALTAKQUISE";
+  if (s.includes("messe") || s.includes("expo")) return "MESSE";
+  if (s.includes("linkedin") || s.includes("xing") || s.includes("netzwerk")) return "NETZWERK";
+  if (["scrap", "recherche", "google", "maps", "liste", "verzeichnis", "kalt", "cold", "claude"].some((k) => s.includes(k)))
+    return "RECHERCHE";
+  if (s.includes("web") || s.includes("online") || s.includes("formular") || s.includes("inbound")) return "WEBSITE";
   return "SONSTIGES";
 }
 
 export function mapStatus(v?: string): LeadStatus | undefined {
   const s = lc(v);
   if (!s) return undefined;
+  if (s.includes("blacklist") || s.includes("sperr")) return "BLACKLIST";
+  if (s.includes("unqualif")) return "UNQUALIFIZIERT";
   if (s.includes("closing")) return "CLOSING";
+  if (s.includes("setting")) return "SETTING";
+  if (s.includes("opening") || s.includes("kontaktiert")) return "OPENING";
   if (s.includes("abgeschlossen") || s.includes("gewonnen") || s.includes("kunde") || s.includes("won")) return "ABGESCHLOSSEN";
   if (s.includes("verloren") || s.includes("kein interesse") || s.includes("lost")) return "VERLOREN";
-  return "SETTING";
+  return "NEU";
 }
 
 export function mapCoreBusiness(v?: string): CoreBusiness[] {
@@ -49,6 +55,15 @@ export function mapAge(v?: string): AgeRange | "" {
   return "A60_PLUS";
 }
 
+export function mapColor(v?: string): ColorType | "" {
+  const s = lc(v);
+  if (s.startsWith("rot") || s === "red") return "ROT";
+  if (s.startsWith("gelb") || s === "yellow") return "GELB";
+  if (s.startsWith("grün") || s.startsWith("gruen") || s === "green") return "GRUEN";
+  if (s.startsWith("blau") || s === "blue") return "BLAU";
+  return "";
+}
+
 function splitName(full?: string) {
   const parts = (full ?? "").trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: "", lastName: "" };
@@ -59,7 +74,7 @@ function splitName(full?: string) {
 /** Wandelt eine CSV-Zeile in validierte Lead-Daten um. */
 export function parseImportRow(row: ImportRow) {
   const fromFull = splitName(row.fullName);
-  const source = mapSource(row.source) || (row.referredBy?.trim() ? "EMPFEHLUNG" : "");
+  const source = mapSource(row.source) || (row.sourceDetail?.trim() ? "SONSTIGES" : "");
   const result = leadSchema.safeParse({
     company: row.company ?? "",
     firstName: row.firstName ?? fromFull.firstName,
@@ -72,13 +87,14 @@ export function parseImportRow(row: ImportRow) {
     zip: row.zip ?? "",
     city: row.city ?? "",
     source,
-    referredBy: row.referredBy ?? "",
+    sourceDetail: row.sourceDetail ?? "",
     status: mapStatus(row.status),
     coreBusiness: mapCoreBusiness(row.coreBusiness),
     employeeCount: row.employeeCount ?? "",
     propertyCount: row.propertyCount ?? "",
     unitCount: row.unitCount ?? "",
     ageRange: mapAge(row.ageRange),
+    colorType: mapColor(row.colorType),
     ownerId: "",
   });
   return { result, note: row.note?.trim() || null };

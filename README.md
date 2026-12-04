@@ -6,9 +6,19 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
 
 - **Leads**: Kontaktdaten, Quelle (bei „Empfehlung“ mit *Empfohlen von*), Zuständig
 - **Rahmeninformationen (ICP)**: Kerngeschäft, Anzahl Mitarbeiter, verwaltete Objekte, Einheiten, geschätztes Alter
-- **Pipeline**: Setting → Closing → Abgeschlossen, dazu *Verloren*
+- **Pipeline**: Neu → Opening → Setting → Closing → Abgeschlossen, dazu die Ausgänge *Verloren*, *Unqualifiziert* und *Blacklist*
+  - Neu: noch nie kontaktiert · Opening: Kontaktversuche laufen · Setting/Closing: Termin vereinbart
+  - Unqualifiziert = passt nicht zu uns, Verloren = hätte gepasst, will aber nicht (wichtig für die ICP-Auswertung)
+  - Der Status wird oben auf der Lead-Seite oder direkt in der Lead-Liste geändert
+- **Sperre** (1 Woche / 1 Monat / 6 Monate / 1 Jahr): Der Lead bleibt in seiner Phase, darf bis zum Datum nicht kontaktiert werden und erscheint danach automatisch als Wiedervorlage
+- **Blacklist**: Anruf- und Mail-Links gesperrt, offene Wiedervorlagen werden gelöscht, kann weder neu angelegt noch importiert werden und ist von Exporten ausgeschlossen
+- **Quelle mit Detail**: Empfehlung (von wem), Messe (welche), Recherche/Scraping (woher genau) …
+- **Farbtyp** des Entscheiders (rot/gelb/grün/blau, geschätzt)
 - **Aktivitäten-Verlauf**: Kontaktiert (mit Ergebnis), E-Mail, Meeting, Notiz. Datum und Bearbeiter werden automatisch gesetzt.
-  - *Termin vereinbart (Closing)* setzt den Lead automatisch auf **Closing**
+  - Ergebnis ist optional, z. B. *Erreicht*, *Entscheider erreicht*, *Vorzimmer* …
+  - Der erste Kontakt setzt einen neuen Lead automatisch auf **Opening**
+  - *Termin vereinbart (Setting/Closing)* setzt den Lead automatisch auf **Setting** bzw. **Closing**
+  - *Blacklist* setzt den Lead sofort auf die Blacklist
   - *Kein Interesse* bietet an, den Lead auf **Verloren** zu setzen
   - *Rückruf* und *Termin* legen direkt eine Wiedervorlage an
 - **Wiedervorlagen** mit Fälligkeitsdatum. Die Übersicht zeigt „Heute fällig / Überfällig“.

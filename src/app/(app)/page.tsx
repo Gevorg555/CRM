@@ -4,7 +4,7 @@ import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { endOfTodayBerlin, fmtDateTime, leadName } from "@/lib/format";
-import { ACTIVITY_ICONS, ACTIVITY_LABELS, OUTCOME_LABELS, STATUS_LABELS, entries } from "@/lib/labels";
+import { ACTIVITY_ICONS, ACTIVITY_LABELS, EXIT_STAGES, OUTCOME_LABELS, PIPELINE_STAGES, STATUS_HINTS, STATUS_LABELS } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export default async function Dashboard() {
     prisma.task.findMany({
       where: { done: false, assigneeId: user.id, dueDate: { lte: endOfTodayBerlin() } },
       orderBy: { dueDate: "asc" },
-      include: { lead: { select: { id: true, company: true, firstName: true, lastName: true, phone: true } } },
+      include: { lead: { select: { id: true, company: true, firstName: true, lastName: true, phone: true, status: true, blockedUntil: true } } },
       take: 50,
     }),
     prisma.activity.findMany({
@@ -38,17 +38,35 @@ export default async function Dashboard() {
         actions={<ButtonLink href="/leads/new">+ Neuer Lead</ButtonLink>}
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {entries(STATUS_LABELS).map(([s, label]) => (
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {PIPELINE_STAGES.map((s, i) => (
           <Link
             key={s}
             href={`/leads?status=${s}`}
+            title={STATUS_HINTS[s]}
             className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm hover:border-indigo-300"
           >
-            <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+              {i + 1}. {STATUS_LABELS[s]}
+            </div>
             <div className="mt-1 text-2xl font-semibold tabular-nums">{count(s)}</div>
           </Link>
         ))}
+      </div>
+      <div className="mb-6 flex flex-wrap gap-2 text-sm">
+        {EXIT_STAGES.map((s) => (
+          <Link
+            key={s}
+            href={`/leads?status=${s}`}
+            title={STATUS_HINTS[s]}
+            className="rounded-full border border-zinc-200 bg-white px-3 py-1 text-zinc-600 hover:border-indigo-300"
+          >
+            {STATUS_LABELS[s]}: <b className="tabular-nums">{count(s)}</b>
+          </Link>
+        ))}
+        <Link href="/leads?due=overdue" className="rounded-full border border-red-200 bg-white px-3 py-1 text-red-600 hover:border-red-400">
+          Überfällige Wiedervorlagen →
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

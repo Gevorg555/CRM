@@ -10,7 +10,9 @@ import type { ImportRow } from "@/lib/import-fields";
 
 export type RowAnalysis = {
   error?: string;
-  existing: { id: string; label: string; reasons: string[] }[];
+  /** Treffer mit einem Lead auf der Blacklist – darf nicht importiert werden */
+  blacklisted?: boolean;
+  existing: { id: string; label: string; reasons: string[]; blacklisted: boolean }[];
   inFile?: { row: number; reasons: string[] };
 };
 
@@ -23,6 +25,7 @@ async function existingKeys() {
       company: true,
       firstName: true,
       lastName: true,
+      status: true,
       emailNormalized: true,
       phoneNormalized: true,
       companyNormalized: true,
@@ -72,11 +75,14 @@ export async function analyzeImport(rows: ImportRow[]): Promise<RowAnalysis[]> {
     }
     for (const k of keyList) if (!seen.has(k)) seen.set(k, i);
 
+    const all = [...matches.values()];
     return {
-      existing: [...matches.values()].slice(0, 3).map((l) => ({
+      blacklisted: all.some((l) => l.status === "BLACKLIST"),
+      existing: all.slice(0, 3).map((l) => ({
         id: l.id,
         label: l.company || [l.firstName, l.lastName].filter(Boolean).join(" ") || "Lead",
         reasons: matchReasons(keys, l),
+        blacklisted: l.status === "BLACKLIST",
       })),
       inFile,
     };
@@ -89,6 +95,15 @@ export async function runImport(rows: ImportRow[], decisions: ImportDecision[]) 
   const user = await requireUser();
   if (rows.length !== decisions.length || rows.length > MAX_ROWS) throw new Error("Ungültige Daten");
 
+  // Blacklist serverseitig durchsetzen – unabhängig davon, was der Client schickt
+  const blacklist = await prisma.lead.findMany({
+    where: { status: "BLACKLIST" },
+    select: { id: true, emailNormalized: true, phoneNormalized: true, companyNormalized: true },
+  });
+  const blockedIds = new Set(blacklist.map((b) => b.id));
+  const isBlacklisted = (keys: ReturnType<typeof normalizedKeys>) =>
+    blacklist.some((b) => matchReasons(keys, b).length > 0);
+
   const leadsToCreate = [];
   const notes: { leadId: string; note: string }[] = [];
   const merges: { id: string; data: NonNullable<ReturnType<typeof parseImportRow>["result"]["data"]>; note: string | null }[] = [];
@@ -98,6 +113,10 @@ export async function runImport(rows: ImportRow[], decisions: ImportDecision[]) 
     const d = decisions[i];
     const { result, note } = parseImportRow(rows[i]);
     if (d === "skip" || !result.success) {
+      skipped++;
+      continue;
+    }
+    if ((d === "create" && isBlacklisted(normalizedKeys(result.data))) || (d !== "create" && blockedIds.has(d.merge))) {
       skipped++;
       continue;
     }

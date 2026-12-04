@@ -71,7 +71,7 @@ export function ImportWizard() {
         const res = await analyzeImport(built);
         setRows(built);
         setAnalysis(res);
-        setDecisions(res.map((a) => (a.error || a.existing.length || a.inFile ? "skip" : "create")));
+        setDecisions(res.map((a) => (a.error || a.blacklisted || a.existing.length || a.inFile ? "skip" : "create")));
         setOnlyIssues(res.some((a) => a.error || a.existing.length || a.inFile));
         setStep("review");
       } catch (e) {
@@ -92,10 +92,11 @@ export function ImportWizard() {
   }
 
   const stats = useMemo(() => {
-    const s = { create: 0, merge: 0, skip: 0, invalid: 0, dupDb: 0, dupFile: 0 };
+    const s = { create: 0, merge: 0, skip: 0, invalid: 0, dupDb: 0, dupFile: 0, blacklist: 0 };
     decisions.forEach((d) => (d === "create" ? s.create++ : d === "skip" ? s.skip++ : s.merge++));
     analysis.forEach((a) => {
       if (a.error) s.invalid++;
+      else if (a.blacklisted) s.blacklist++;
       else if (a.existing.length) s.dupDb++;
       else if (a.inFile) s.dupFile++;
     });
@@ -106,7 +107,7 @@ export function ImportWizard() {
     setDecisions((prev) =>
       prev.map((cur, i) => {
         const a = analysis[i];
-        if (a.error || !pred(a)) return cur;
+        if (a.error || a.blacklisted || !pred(a)) return cur;
         if (d === "merge") return a.existing[0] ? { merge: a.existing[0].id } : cur;
         return d;
       }),
@@ -172,7 +173,8 @@ export function ImportWizard() {
             </table>
           </div>
           <p className="mt-4 text-xs text-zinc-500">
-            Werte wie Quelle („Empfehlung“), Status, Kerngeschäft („WEG, Miet“) oder Alter („45“ bzw. „40-49“) werden automatisch übersetzt.
+            Werte wie Quelle („Empfehlung“, „Google Maps“), Status, Kerngeschäft („WEG, Miet“), Alter („45“ bzw. „40-49“) oder Farbtyp („Rot“) werden automatisch übersetzt.
+            Ohne Status-Spalte landen alle Leads in <b>Neu</b>.
             Eine Spalte „Notiz“ wird als Notiz am Lead gespeichert.
           </p>
           <div className="mt-4 flex justify-between">
@@ -190,7 +192,7 @@ export function ImportWizard() {
             <Stat label="Zeilen gesamt" value={rows.length} />
             <Stat label="Bereits im CRM" value={stats.dupDb} tone="text-amber-600" />
             <Stat label="Doppelt in Datei" value={stats.dupFile} tone="text-amber-600" />
-            <Stat label="Ungültig" value={stats.invalid} tone="text-red-600" />
+            <Stat label="Ungültig / Blacklist" value={stats.invalid + stats.blacklist} tone="text-red-600" />
           </div>
 
           <Card
@@ -224,12 +226,12 @@ export function ImportWizard() {
                 <tbody className="divide-y divide-zinc-100">
                   {rows.map((r, i) => {
                     const a = analysis[i];
-                    const issue = a.error || a.existing.length > 0 || a.inFile;
+                    const issue = a.error || a.blacklisted || a.existing.length > 0 || a.inFile;
                     if (onlyIssues && !issue) return null;
                     const d = decisions[i];
                     const dv = typeof d === "string" ? d : `merge:${d.merge}`;
                     return (
-                      <tr key={i} className={cx(a.error && "bg-red-50/50")}>
+                      <tr key={i} className={cx((a.error || a.blacklisted) && "bg-red-50/50")}>
                         <td className="py-2 pr-3 text-zinc-400">{i + 2}</td>
                         <td className="py-2 pr-3">
                           <div className="font-medium">{r.company || "—"}</div>
@@ -240,6 +242,7 @@ export function ImportWizard() {
                         </td>
                         <td className="py-2 pr-3 text-xs">
                           {a.error && <span className="text-red-600">{a.error}</span>}
+                          {a.blacklisted && <div className="font-semibold text-red-700">⛔ Steht auf der Blacklist – wird nicht importiert</div>}
                           {a.existing.map((e) => (
                             <div key={e.id} className="text-amber-700">
                               Im CRM:{" "}
@@ -254,7 +257,7 @@ export function ImportWizard() {
                         </td>
                         <td className="py-2">
                           <select
-                            disabled={!!a.error}
+                            disabled={!!a.error || !!a.blacklisted}
                             value={dv}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -265,9 +268,11 @@ export function ImportWizard() {
                           >
                             <option value="create">Neu anlegen</option>
                             <option value="skip">Überspringen</option>
-                            {a.existing.map((e) => (
-                              <option key={e.id} value={`merge:${e.id}`}>Zusammenführen mit „{e.label}“</option>
-                            ))}
+                            {a.existing
+                              .filter((e) => !e.blacklisted)
+                              .map((e) => (
+                                <option key={e.id} value={`merge:${e.id}`}>Zusammenführen mit „{e.label}“</option>
+                              ))}
                           </select>
                         </td>
                       </tr>
@@ -275,7 +280,7 @@ export function ImportWizard() {
                   })}
                 </tbody>
               </table>
-              {onlyIssues && !analysis.some((a) => a.error || a.existing.length || a.inFile) && (
+              {onlyIssues && !analysis.some((a) => a.error || a.blacklisted || a.existing.length || a.inFile) && (
                 <p className="py-6 text-center text-sm text-emerald-700">Keine Auffälligkeiten – alle Zeilen sind neu. 🎉</p>
               )}
             </div>

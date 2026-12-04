@@ -1,81 +1,73 @@
 import type { Prisma } from "@prisma/client";
-import { AgeRange, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
+import type { LeadStatus } from "@prisma/client";
 import Link from "next/link";
-import { ButtonLink, PageHeader, StatusBadge, cx, inputCls, btn } from "@/components/ui";
+import { PhoneLink } from "@/components/contact-links";
+import { StatusSelect } from "@/components/status-select";
+import { ButtonLink, PageHeader, btn, cx, inputCls } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fmtDate, personName } from "@/lib/format";
-import { AGE_LABELS, CORE_BUSINESS_LABELS, SOURCE_LABELS, STATUS_LABELS, entries } from "@/lib/labels";
-import { phoneHref } from "@/lib/normalize";
+import { endOfTodayBerlin, fmtDate, fmtDue, personName, startOfTodayBerlin } from "@/lib/format";
+import {
+  ACTIVE_STAGES,
+  AGE_LABELS,
+  COLOR_DOTS,
+  COLOR_LABELS,
+  CORE_BUSINESS_LABELS,
+  EXIT_STAGES,
+  PIPELINE_STAGES,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+  entries,
+} from "@/lib/labels";
+import { leadWhere } from "@/lib/lead-filter";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 50;
 
 type SP = Record<string, string | undefined>;
 
-function pick<T extends string>(v: string | undefined, allowed: Record<string, T>) {
-  return v && (Object.values(allowed) as string[]).includes(v) ? (v as T) : undefined;
-}
-
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
   const sp = await searchParams;
-  const q = sp.q?.trim();
-  const status = pick(sp.status, LeadStatus);
-  const cb = pick(sp.cb, CoreBusiness);
-  const age = pick(sp.age, AgeRange);
-  const source = pick(sp.source, LeadSource);
-  const owner = sp.owner || undefined;
   const sort = sp.sort === "company" ? "company" : sp.sort === "created" ? "created" : "updated";
   const page = Math.max(1, Number(sp.page) || 1);
-
-  const where: Prisma.LeadWhereInput = {
-    ...(status && { status }),
-    ...(cb && { coreBusiness: { has: cb } }),
-    ...(age && { ageRange: age }),
-    ...(source && { source }),
-    ...(owner && { ownerId: owner === "none" ? null : owner }),
-    ...(q && {
-      OR: [
-        { company: { contains: q, mode: "insensitive" } },
-        { firstName: { contains: q, mode: "insensitive" } },
-        { lastName: { contains: q, mode: "insensitive" } },
-        { email: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q } },
-        { city: { contains: q, mode: "insensitive" } },
-        { zip: { startsWith: q } },
-        { referredBy: { contains: q, mode: "insensitive" } },
-      ],
-    }),
-  };
+  const where = leadWhere(sp, { start: startOfTodayBerlin(), end: endOfTodayBerlin() });
 
   const orderBy: Prisma.LeadOrderByWithRelationInput =
     sort === "company" ? { company: "asc" } : sort === "created" ? { createdAt: "desc" } : { updatedAt: "desc" };
 
-  const [leads, total, users] = await Promise.all([
+  const [leads, total, users, counts] = await Promise.all([
     prisma.lead.findMany({
       where,
       orderBy,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: { owner: { select: { name: true } } },
+      include: {
+        owner: { select: { name: true } },
+        tasks: { where: { done: false }, orderBy: { dueDate: "asc" }, take: 1, select: { dueDate: true, title: true } },
+      },
     }),
     prisma.lead.count({ where }),
     prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.lead.groupBy({ by: ["status"], _count: true }),
   ]);
+  const count = (s: LeadStatus) => counts.find((c) => c.status === s)?._count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (patch: SP) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v) p.set(k, v);
     return `/leads?${p.toString()}`;
   };
-  const hasFilter = q || status || cb || age || source || owner;
+  const hasFilter = ["q", "status", "cb", "age", "source", "owner", "color", "due"].some((k) => sp[k]);
+  const start = startOfTodayBerlin();
+  const end = endOfTodayBerlin();
+  const now = new Date();
 
   return (
     <>
       <PageHeader
         title="Leads"
-        subtitle={`${total} ${total === 1 ? "Lead" : "Leads"}${hasFilter ? " gefiltert" : ""}`}
+        subtitle={`${total} ${total === 1 ? "Lead" : "Leads"}${hasFilter ? " gefiltert" : ""}${!sp.status ? " · ohne Blacklist" : ""}`}
         actions={
           <>
             <a href={`/api/export?${new URLSearchParams(sp as Record<string, string>).toString()}`} className={btn.secondary}>
@@ -86,48 +78,54 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         }
       />
 
-      {/* Status-Reiter */}
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-zinc-200">
-        {[["", "Alle"] as const, ...entries(STATUS_LABELS)].map(([s, label]) => (
-          <Link
-            key={s}
-            href={qs({ status: s || undefined, page: undefined })}
-            className={cx(
-              "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
-              (status ?? "") === s ? "border-indigo-600 text-indigo-700" : "border-transparent text-zinc-500 hover:text-zinc-800",
-            )}
-          >
-            {label}
-          </Link>
-        ))}
-      </div>
-
-      <form className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" action="/leads">
-        {status && <input type="hidden" name="status" value={status} />}
-        <input name="q" defaultValue={q} placeholder="Suche: Firma, Name, E-Mail, Telefon, Ort …" className={cx(inputCls, "col-span-2")} />
-        <select name="cb" defaultValue={cb ?? ""} className={inputCls}>
-          <option value="">Kerngeschäft</option>
-          {entries(CORE_BUSINESS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      <form className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-5" action="/leads">
+        <input name="q" defaultValue={sp.q} placeholder="Suche: Firma, Name, E-Mail, Telefon, Ort …" className={cx(inputCls, "col-span-2")} />
+        <select name="status" defaultValue={sp.status ?? ""} className={inputCls}>
+          <option value="">Status: alle (ohne Blacklist)</option>
+          <option value="ACTIVE">Aktive Pipeline ({ACTIVE_STAGES.reduce((n, s) => n + count(s), 0)})</option>
+          <optgroup label="Pipeline">
+            {PIPELINE_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
+          </optgroup>
+          <optgroup label="Ausgang">
+            {EXIT_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
+          </optgroup>
         </select>
-        <select name="age" defaultValue={age ?? ""} className={inputCls}>
-          <option value="">Alter</option>
-          {entries(AGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <select name="due" defaultValue={sp.due ?? ""} className={inputCls}>
+          <option value="">Wiedervorlage: egal</option>
+          <option value="overdue">überfällig</option>
+          <option value="today">heute fällig</option>
+          <option value="none">keine geplant</option>
+          <option value="blocked">gesperrt</option>
         </select>
-        <select name="source" defaultValue={source ?? ""} className={inputCls}>
-          <option value="">Quelle</option>
-          {entries(SOURCE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select name="owner" defaultValue={owner ?? ""} className={inputCls}>
-          <option value="">Zuständig</option>
+        <select name="owner" defaultValue={sp.owner ?? ""} className={inputCls}>
+          <option value="">Zuständig: alle</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           <option value="none">— niemand —</option>
         </select>
-        <select name="sort" defaultValue={sort} className={inputCls} title="Sortierung">
-          <option value="updated">Zuletzt bearbeitet</option>
-          <option value="created">Neueste zuerst</option>
-          <option value="company">Firma A–Z</option>
+        <select name="cb" defaultValue={sp.cb ?? ""} className={inputCls}>
+          <option value="">Kerngeschäft</option>
+          {entries(CORE_BUSINESS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <button className={btn.primary}>Filtern</button>
+        <select name="source" defaultValue={sp.source ?? ""} className={inputCls}>
+          <option value="">Quelle</option>
+          {entries(SOURCE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <select name="age" defaultValue={sp.age ?? ""} className={inputCls}>
+          <option value="">Alter</option>
+          {entries(AGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <select name="color" defaultValue={sp.color ?? ""} className={inputCls}>
+          <option value="">Farbtyp</option>
+          {entries(COLOR_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <div className="flex gap-2">
+          <select name="sort" defaultValue={sort} className={inputCls} title="Sortierung">
+            <option value="updated">Zuletzt bearbeitet</option>
+            <option value="created">Neueste zuerst</option>
+            <option value="company">Firma A–Z</option>
+          </select>
+          <button className={btn.primary}>Filtern</button>
+        </div>
       </form>
       {hasFilter && (
         <div className="-mt-2 mb-3 text-right">
@@ -142,37 +140,61 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <th className="px-4 py-2.5 font-medium">Firma</th>
               <th className="px-4 py-2.5 font-medium">Ansprechpartner</th>
               <th className="px-4 py-2.5 font-medium">Telefon</th>
-              <th className="px-4 py-2.5 font-medium">Ort</th>
               <th className="px-4 py-2.5 font-medium">Status</th>
-              <th className="px-4 py-2.5 font-medium">Kerngeschäft</th>
+              <th className="px-4 py-2.5 font-medium">Nächste Wiedervorlage</th>
+              <th className="px-4 py-2.5 font-medium">Ort</th>
               <th className="px-4 py-2.5 font-medium">Zuständig</th>
               <th className="px-4 py-2.5 font-medium">Bearbeitet</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
-            {leads.map((l) => (
-              <tr key={l.id} className="hover:bg-zinc-50">
-                <td className="px-4 py-2.5 font-medium">
-                  <Link href={`/leads/${l.id}`} className="text-indigo-700 hover:underline">
-                    {l.company || <span className="italic text-zinc-400">ohne Firma</span>}
-                  </Link>
-                </td>
-                <td className="px-4 py-2.5">
-                  {personName(l) || "—"}
-                  {l.position && <div className="text-xs text-zinc-400">{l.position}</div>}
-                </td>
-                <td className="whitespace-nowrap px-4 py-2.5">
-                  {l.phone ? <a href={phoneHref(l.phone)} className="text-indigo-600 hover:underline">📞 {l.phone}</a> : "—"}
-                </td>
-                <td className="px-4 py-2.5">{l.city ?? "—"}</td>
-                <td className="px-4 py-2.5"><StatusBadge status={l.status} /></td>
-                <td className="px-4 py-2.5 text-xs text-zinc-600">
-                  {l.coreBusiness.map((c) => CORE_BUSINESS_LABELS[c]).join(", ") || "—"}
-                </td>
-                <td className="px-4 py-2.5 text-zinc-600">{l.owner?.name ?? "—"}</td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-zinc-500">{fmtDate(l.updatedAt)}</td>
-              </tr>
-            ))}
+            {leads.map((l) => {
+              const next = l.tasks[0];
+              const overdue = next && next.dueDate < start;
+              const today = next && next.dueDate >= start && next.dueDate <= end;
+              const blocked = l.blockedUntil && l.blockedUntil > now;
+              return (
+                <tr key={l.id} className={cx("hover:bg-zinc-50", l.status === "BLACKLIST" && "bg-red-50/40")}>
+                  <td className="px-4 py-2.5 font-medium">
+                    <Link href={`/leads/${l.id}`} className="text-indigo-700 hover:underline">
+                      {l.company || <span className="italic text-zinc-400">ohne Firma</span>}
+                    </Link>
+                    {blocked && (
+                      <span className="ml-1.5 text-xs font-normal text-amber-700" title={`Gesperrt bis ${fmtDate(l.blockedUntil!)}`}>
+                        🔒 bis {fmtDate(l.blockedUntil!)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className="inline-flex items-center gap-1.5">
+                      {l.colorType && (
+                        <span className={cx("h-2.5 w-2.5 rounded-full", COLOR_DOTS[l.colorType])} title={`Farbtyp ${COLOR_LABELS[l.colorType]}`} />
+                      )}
+                      {personName(l) || "—"}
+                    </span>
+                    {l.position && <div className="text-xs text-zinc-400">{l.position}</div>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5"><PhoneLink lead={l} /></td>
+                  <td className="px-4 py-2.5"><StatusSelect leadId={l.id} status={l.status} size="sm" /></td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-xs">
+                    {next ? (
+                      <span
+                        title={next.title}
+                        className={cx(overdue ? "font-semibold text-red-600" : today ? "font-semibold text-amber-600" : "text-zinc-600")}
+                      >
+                        {overdue ? "⚠ " : ""}
+                        {fmtDue(next.dueDate)}
+                      </span>
+                    ) : (
+                      <span className="text-zinc-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5">{l.city ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-zinc-600">{l.owner?.name ?? "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-zinc-500">{fmtDate(l.updatedAt)}</td>
+                </tr>
+              );
+            })}
             {leads.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-zinc-500">

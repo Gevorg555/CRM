@@ -1,41 +1,15 @@
-import type { Prisma } from "@prisma/client";
-import { AgeRange, CoreBusiness, LeadSource, LeadStatus } from "@prisma/client";
 import Papa from "papaparse";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fmtDate } from "@/lib/format";
-import { AGE_LABELS, CORE_BUSINESS_LABELS, SOURCE_LABELS, STATUS_LABELS } from "@/lib/labels";
-
-const ok = <T extends string>(v: string | null, e: Record<string, T>) =>
-  v && (Object.values(e) as string[]).includes(v) ? (v as T) : undefined;
+import { endOfTodayBerlin, fmtDate, startOfTodayBerlin } from "@/lib/format";
+import { AGE_LABELS, COLOR_LABELS, CORE_BUSINESS_LABELS, SOURCE_LABELS, STATUS_LABELS } from "@/lib/labels";
+import { leadWhere } from "@/lib/lead-filter";
 
 export async function GET(req: Request) {
   if (!(await getCurrentUser())) return new Response("Nicht angemeldet", { status: 401 });
-  const sp = new URL(req.url).searchParams;
-  const q = sp.get("q")?.trim();
-  const status = ok(sp.get("status"), LeadStatus);
-  const cb = ok(sp.get("cb"), CoreBusiness);
-  const age = ok(sp.get("age"), AgeRange);
-  const source = ok(sp.get("source"), LeadSource);
-  const owner = sp.get("owner");
-
-  const where: Prisma.LeadWhereInput = {
-    ...(status && { status }),
-    ...(cb && { coreBusiness: { has: cb } }),
-    ...(age && { ageRange: age }),
-    ...(source && { source }),
-    ...(owner && { ownerId: owner === "none" ? null : owner }),
-    ...(q && {
-      OR: [
-        { company: { contains: q, mode: "insensitive" } },
-        { firstName: { contains: q, mode: "insensitive" } },
-        { lastName: { contains: q, mode: "insensitive" } },
-        { email: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q } },
-        { city: { contains: q, mode: "insensitive" } },
-      ],
-    }),
-  };
+  const sp = Object.fromEntries(new URL(req.url).searchParams);
+  // Blacklist wird nur exportiert, wenn ausdrücklich danach gefiltert wurde
+  const where = leadWhere(sp, { start: startOfTodayBerlin(), end: endOfTodayBerlin() });
 
   const leads = await prisma.lead.findMany({
     where,
@@ -59,13 +33,15 @@ export async function GET(req: Request) {
       PLZ: l.zip ?? "",
       Ort: l.city ?? "",
       Quelle: l.source ? SOURCE_LABELS[l.source] : "",
-      "Empfohlen von": l.referredBy ?? "",
+      "Quelle Details": l.sourceDetail ?? "",
       Status: STATUS_LABELS[l.status],
       Kerngeschäft: l.coreBusiness.map((c) => CORE_BUSINESS_LABELS[c]).join(", "),
       Mitarbeiter: l.employeeCount ?? "",
       Objekte: l.propertyCount ?? "",
       Einheiten: l.unitCount ?? "",
       Alter: l.ageRange ? AGE_LABELS[l.ageRange] : "",
+      Farbtyp: l.colorType ? COLOR_LABELS[l.colorType] : "",
+      "Gesperrt bis": l.blockedUntil ? fmtDate(l.blockedUntil) : "",
       Zuständig: l.owner?.name ?? "",
       Kontaktversuche: l._count.activities,
       "Angelegt am": fmtDate(l.createdAt),

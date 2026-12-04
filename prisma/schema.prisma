@@ -14,18 +14,30 @@ enum Role {
 }
 
 enum LeadStatus {
+  NEU
+  OPENING
   SETTING
   CLOSING
   ABGESCHLOSSEN
   VERLOREN
+  UNQUALIFIZIERT
+  BLACKLIST
 }
 
 enum LeadSource {
-  WEBSITE
-  MESSE
-  KALTAKQUISE
   EMPFEHLUNG
+  MESSE
+  WEBSITE
+  RECHERCHE
+  NETZWERK
   SONSTIGES
+}
+
+enum ColorType {
+  ROT
+  GELB
+  GRUEN
+  BLAU
 }
 
 enum CoreBusiness {
@@ -53,6 +65,8 @@ enum ActivityType {
 }
 
 enum ContactOutcome {
+  ERREICHT
+  ENTSCHEIDER_ERREICHT
   NICHT_ERREICHT
   VORZIMMER
   ENTSCHEIDER_NICHT_VOR_ORT
@@ -60,6 +74,7 @@ enum ContactOutcome {
   KEIN_INTERESSE
   TERMIN_SETTING
   TERMIN_CLOSING
+  BLACKLIST
 }
 
 model User {
@@ -88,13 +103,17 @@ model Lead {
   zip               String?
   city              String?
   source            LeadSource?
-  referredBy        String?
-  status            LeadStatus     @default(SETTING)
+  // Empfohlen von / Name der Messe / Woher genau (je nach Quelle)
+  sourceDetail      String?
+  status            LeadStatus     @default(NEU)
+  // Sperre: Lead bis zu diesem Zeitpunkt nicht kontaktieren
+  blockedUntil      DateTime?
   coreBusiness      CoreBusiness[]
   employeeCount     Int?
   propertyCount     Int?
   unitCount         Int?
   ageRange          AgeRange?
+  colorType         ColorType?
   ownerId           String?
   owner             User?          @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   // Normalisierte Felder für die Duplikat-Erkennung
@@ -111,6 +130,7 @@ model Lead {
   @@index([phoneNormalized])
   @@index([companyNormalized])
   @@index([updatedAt])
+  @@index([blockedUntil])
 }
 
 model Activity {

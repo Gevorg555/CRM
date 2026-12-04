@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { deleteTask, toggleTask } from "@/app/actions/tasks";
 import { endOfTodayBerlin, fmtDue, leadName, startOfTodayBerlin } from "@/lib/format";
-import { phoneHref } from "@/lib/normalize";
+import type { LeadStatus } from "@prisma/client";
+import { PhoneLink } from "./contact-links";
 import { cx } from "./ui";
 
 type TaskWithLead = {
@@ -10,7 +11,15 @@ type TaskWithLead = {
   dueDate: Date;
   done: boolean;
   assignee?: { name: string } | null;
-  lead?: { id: string; company: string | null; firstName: string | null; lastName: string | null; phone: string | null } | null;
+  lead?: {
+    id: string;
+    company: string | null;
+    firstName: string | null;
+    lastName: string | null;
+    phone: string | null;
+    status: LeadStatus;
+    blockedUntil: Date | null;
+  } | null;
 };
 
 export function TaskList({ tasks, showLead, showAssignee }: { tasks: TaskWithLead[]; showLead?: boolean; showAssignee?: boolean }) {
@@ -47,11 +56,7 @@ export function TaskList({ tasks, showLead, showAssignee }: { tasks: TaskWithLea
                     {leadName(t.lead)}
                   </Link>
                 )}
-                {showLead && t.lead?.phone && (
-                  <a href={phoneHref(t.lead.phone)} className="text-indigo-600 hover:underline">
-                    📞 {t.lead.phone}
-                  </a>
-                )}
+                {showLead && t.lead?.phone && <PhoneLink lead={t.lead} />}
                 {showAssignee && <span>👤 {t.assignee?.name ?? "—"}</span>}
               </div>
             </div>

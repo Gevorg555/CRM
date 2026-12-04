@@ -4,7 +4,20 @@ import type { Lead } from "@prisma/client";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import type { LeadFormState } from "@/app/actions/leads";
-import { AGE_LABELS, CORE_BUSINESS_LABELS, SOURCE_LABELS, STATUS_LABELS, entries } from "@/lib/labels";
+import type { LeadSource } from "@prisma/client";
+import {
+  AGE_LABELS,
+  COLOR_DOTS,
+  COLOR_HINTS,
+  COLOR_LABELS,
+  CORE_BUSINESS_LABELS,
+  EXIT_STAGES,
+  PIPELINE_STAGES,
+  SOURCE_DETAIL_LABELS,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+  entries,
+} from "@/lib/labels";
 import { Alert, Card, Field, btn, cx, inputCls } from "./ui";
 
 type Props = {
@@ -55,12 +68,21 @@ export function LeadForm({ action, lead, users, currentUserId, cancelHref }: Pro
                 <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs text-amber-900">
                   gleich: {d.reasons.join(", ")}
                 </span>
+                {d.status === "BLACKLIST" && (
+                  <span className="ml-2 rounded bg-red-600 px-1.5 py-0.5 text-xs font-semibold text-white">⛔ Blacklist</span>
+                )}
               </li>
             ))}
           </ul>
-          <button type="submit" name="ignoreDuplicates" value="1" className={cx(btn.secondary, "mt-3")} disabled={pending}>
-            Trotzdem speichern
-          </button>
+          {state.duplicates.some((d) => d.status === "BLACKLIST") ? (
+            <p className="mt-3 text-sm font-medium text-red-700">
+              Dieser Kontakt steht auf der Blacklist und darf nicht erneut angelegt werden.
+            </p>
+          ) : (
+            <button type="submit" name="ignoreDuplicates" value="1" className={cx(btn.secondary, "mt-3")} disabled={pending}>
+              Trotzdem speichern
+            </button>
+          )}
         </div>
       )}
 
@@ -109,16 +131,21 @@ export function LeadForm({ action, lead, users, currentUserId, cancelHref }: Pro
               {entries(SOURCE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </Field>
-          {source === "EMPFEHLUNG" ? (
-            <Field label="Empfohlen von">
-              <input name="referredBy" defaultValue={v("referredBy")} placeholder="Name der Person" className={inputCls} />
+          {source ? (
+            <Field label={SOURCE_DETAIL_LABELS[source as LeadSource]}>
+              <input name="sourceDetail" defaultValue={v("sourceDetail")} className={inputCls} />
             </Field>
           ) : (
             <div className="hidden md:block" />
           )}
           <Field label="Status">
-            <select name="status" defaultValue={lead?.status ?? "SETTING"} className={inputCls}>
-              {entries(STATUS_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            <select name="status" defaultValue={lead?.status ?? "NEU"} className={inputCls}>
+              <optgroup label="Pipeline">
+                {PIPELINE_STAGES.map((k) => <option key={k} value={k}>{STATUS_LABELS[k]}</option>)}
+              </optgroup>
+              <optgroup label="Ausgang">
+                {EXIT_STAGES.map((k) => <option key={k} value={k}>{STATUS_LABELS[k]}</option>)}
+              </optgroup>
             </select>
           </Field>
           <Field label="Zuständig">
@@ -161,6 +188,27 @@ export function LeadForm({ action, lead, users, currentUserId, cancelHref }: Pro
           <Field label="Anzahl Einheiten" error={fe.unitCount}>
             <input name="unitCount" inputMode="numeric" defaultValue={v("unitCount")} className={inputCls} />
           </Field>
+          <div className="md:col-span-2">
+            <span className="mb-1 block text-xs font-medium text-zinc-600">Farbtyp des Entscheiders (geschätzt)</span>
+            <div className="flex flex-wrap gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-500 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
+                <input type="radio" name="colorType" value="" defaultChecked={!lead?.colorType} className="accent-indigo-600" />
+                unbekannt
+              </label>
+              {entries(COLOR_LABELS).map(([k, l]) => (
+                <label
+                  key={k}
+                  title={COLOR_HINTS[k]}
+                  className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-300 px-3 py-1.5 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"
+                >
+                  <input type="radio" name="colorType" value={k} defaultChecked={lead?.colorType === k} className="accent-indigo-600" />
+                  <span className={cx("h-3 w-3 rounded-full", COLOR_DOTS[k])} />
+                  {l}
+                  <span className="text-xs text-zinc-400">{COLOR_HINTS[k]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
         </div>
       </Card>
 

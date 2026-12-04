@@ -15,6 +15,7 @@ export type DuplicateMatch = {
   email: string | null;
   phone: string | null;
   city: string | null;
+  status: import("@prisma/client").LeadStatus;
   reasons: string[];
 };
 
@@ -59,6 +60,7 @@ export async function findDuplicates(input: DuplicateInput, excludeId?: string):
     email: l.email,
     phone: l.phone,
     city: l.city,
+    status: l.status,
     reasons: matchReasons(keys, l),
   }));
 }

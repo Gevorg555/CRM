@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const include = {
   assignee: { select: { name: true } },
-  lead: { select: { id: true, company: true, firstName: true, lastName: true, phone: true } },
+  lead: { select: { id: true, company: true, firstName: true, lastName: true, phone: true, status: true, blockedUntil: true } },
 } satisfies Prisma.TaskInclude;
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {

@@ -14,13 +14,17 @@ export const IMPORT_FIELDS = {
   zip: { label: "PLZ", hints: ["plz", "postleitzahl", "zip"] },
   city: { label: "Ort", hints: ["ort", "stadt", "city", "wohnort"] },
   source: { label: "Quelle", hints: ["quelle", "source", "herkunft", "kanal"] },
-  referredBy: { label: "Empfohlen von", hints: ["empfohlen von", "empfehlung von", "empfehler", "tippgeber"] },
+  sourceDetail: {
+    label: "Quelle Details (Empfohlen von / Messe / woher)",
+    hints: ["empfohlen von", "empfehlung von", "empfehler", "tippgeber", "messe", "quelle details", "quelle detail", "herkunft details"],
+  },
   status: { label: "Status", hints: ["status", "phase", "pipeline"] },
   coreBusiness: { label: "Kerngeschäft", hints: ["kerngeschäft", "kerngeschaeft", "geschäft", "branche", "tätigkeit", "schwerpunkt"] },
   employeeCount: { label: "Anzahl Mitarbeiter", hints: ["mitarbeiter", "anzahl ma", "ma", "employees", "angestellte"] },
   propertyCount: { label: "Anzahl verwalteter Objekte", hints: ["objekte", "anzahl objekte", "verwaltete objekte", "liegenschaften"] },
   unitCount: { label: "Anzahl Einheiten", hints: ["einheiten", "anzahl einheiten", "we", "wohneinheiten"] },
   ageRange: { label: "Alter (geschätzt)", hints: ["alter", "age", "altersgruppe"] },
+  colorType: { label: "Farbtyp", hints: ["farbtyp", "farbe", "typ", "persönlichkeit", "disg"] },
   note: { label: "Notiz (wird als Notiz angelegt)", hints: ["notiz", "notizen", "bemerkung", "kommentar", "info", "note", "notes"] },
 } as const;
 
