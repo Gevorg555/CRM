@@ -75,4 +75,6 @@ Auswahllisten wie Kontakt-Ergebnisse oder Kerngeschäft werden in `prisma/schema
 3. **Vercel** → Environment Variables → `DATABASE_URL`, `DIRECT_URL` (neues Passwort zwischen `:` und `@`) und `AUTH_SECRET` ersetzen, Environment „Production“
 4. Neu deployen (Deployments → „⋯“ → Redeploy)
 
+Typische Fehler (Build bricht mit `P1000` ab): Passwort nur in einer der beiden URLs geändert, `[ ]` aus der Supabase-Vorlage stehen gelassen, Benutzer `postgres` statt `postgres.<projekt-ref>`, Leerzeichen am Rand.
+
 Zwischen Schritt 1 und 4 ist die App nicht erreichbar. Nach einem neuen `AUTH_SECRET` muss sich jeder einmal neu einloggen.
