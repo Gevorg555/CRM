@@ -67,3 +67,12 @@ src/components/             Formulare und UI-Bausteine
 ```
 
 Auswahllisten wie Kontakt-Ergebnisse oder Kerngeschäft werden in `prisma/schema.prisma` (Enums) und `src/lib/labels.ts` (Beschriftungen) angepasst.
+
+## Zugangsdaten wechseln (Datenbank-Passwort / AUTH_SECRET)
+
+1. **Supabase** → Database → Settings → „Reset database password“ → „Generate a password“ (nur Buchstaben/Zahlen) → speichern
+2. **AUTH_SECRET** neu erzeugen: `openssl rand -base64 32`
+3. **Vercel** → Environment Variables → `DATABASE_URL`, `DIRECT_URL` (neues Passwort zwischen `:` und `@`) und `AUTH_SECRET` ersetzen, Environment „Production“
+4. Neu deployen (Deployments → „⋯“ → Redeploy)
+
+Zwischen Schritt 1 und 4 ist die App nicht erreichbar. Nach einem neuen `AUTH_SECRET` muss sich jeder einmal neu einloggen.
