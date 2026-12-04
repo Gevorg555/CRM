@@ -1,11 +1,13 @@
 "use client";
 
-import type { ContactOutcome } from "@prisma/client";
-import { useActionState, useState, useTransition } from "react";
+import type { ContactOutcome, LeadStatus } from "@prisma/client";
+import Link from "next/link";
+import { type ReactNode, useActionState, useEffect, useState, useTransition } from "react";
 import type { ActivityFormState } from "@/app/actions/leads";
 import { OUTCOME_LABELS, OUTCOMES_NEED_DATE, entries } from "@/lib/labels";
 import { quickDate } from "./datetime-input";
-import { Alert, btn, cx, inputCls } from "./ui";
+import { StatusBar } from "./status-bar";
+import { Alert, Card, btn, cx, inputCls } from "./ui";
 
 type User = { id: string; name: string };
 
@@ -17,51 +19,54 @@ const QUICK = [
   { key: "30", label: "1 Monat", days: 30 },
 ] as const;
 
-export function ActivityForm({
-  action,
-  blacklisted,
-  users,
-  defaultAssignee,
-}: {
+export type DueTask = { id: string; title: string; due: string; assignee: string; mine: boolean };
+
+/**
+ * Arbeitsbereich der Lead-Seite: Pipeline-Leiste + Eintrag-Formular.
+ * Alles (Phase, Ergebnis, Notiz, Wiedervorlage, Aufgabe erledigt) wird mit EINEM Klick gespeichert.
+ */
+export function LeadWorkspace(props: {
   action: (s: ActivityFormState, fd: FormData) => Promise<ActivityFormState>;
+  status: LeadStatus;
   blacklisted?: boolean;
   users: User[];
   defaultAssignee: string;
+  dueTasks: DueTask[];
+  blockMenu?: ReactNode;
+  history: ReactNode;
+  aside: ReactNode;
 }) {
-  const [state, formAction] = useActionState(action, undefined);
-  // Nach erfolgreichem Speichern Formular neu aufbauen (leeren)
-  return (
-    <Inner
-      key={state?.ok ?? 0}
-      state={state}
-      formAction={formAction}
-      blacklisted={blacklisted}
-      users={users}
-      defaultAssignee={defaultAssignee}
-    />
-  );
+  const [state, formAction] = useActionState(props.action, undefined);
+  // Nach erfolgreichem Speichern alles neu aufbauen (leeren, Entwurf verwerfen)
+  return <Inner key={state?.ok ?? 0} {...props} state={state} formAction={formAction} />;
 }
 
 function Inner({
   state,
   formAction,
+  status,
   blacklisted,
   users,
   defaultAssignee,
-}: {
+  dueTasks,
+  blockMenu,
+  history,
+  aside,
+}: Omit<Parameters<typeof LeadWorkspace>[0], "action"> & {
   state: ActivityFormState;
   formAction: (fd: FormData) => void;
-  blacklisted?: boolean;
-  users: User[];
-  defaultAssignee: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [outcome, setOutcome] = useState<ContactOutcome | "">("");
   const [when, setWhen] = useState<string>(""); // "" = keine, "1"/"3"/… = Schnellwahl, "custom" = Datum
   const [custom, setCustom] = useState(quickDate(7));
   const [clientError, setClientError] = useState("");
+  const [draft, setDraft] = useState<LeadStatus | null>(null);
+  const [note, setNote] = useState("");
+  const [complete, setComplete] = useState<string[]>(dueTasks.filter((t) => t.mine).map((t) => t.id));
+  useUnsavedWarning(!!(draft || outcome || note.trim() || when));
 
-  const isBlacklist = outcome === "BLACKLIST";
+  const isBlacklist = outcome === "BLACKLIST" || draft === "BLACKLIST";
   const needsDate = !!outcome && OUTCOMES_NEED_DATE.includes(outcome);
   const isTermin = outcome === "TERMIN_SETTING" || outcome === "TERMIN_CLOSING";
   const today = new Date().toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
@@ -84,11 +89,15 @@ function Inner({
     }
   }
 
-  return (
+  const form = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (needsDate && !iso) {
+        if (!outcome && !note.trim() && !draft) {
+          setClientError("Bitte ein Ergebnis wählen, eine Notiz eingeben oder oben eine Phase anklicken");
+          return;
+        }
+        if (needsDate && !iso && !isBlacklist) {
           setClientError(isTermin ? "Bitte das Datum des Termins angeben" : "Bitte angeben, wann der Rückruf ist");
           return;
         }
@@ -99,6 +108,7 @@ function Inner({
       className="space-y-3"
     >
       <input type="hidden" name="outcome" value={outcome} />
+      <input type="hidden" name="newStatus" value={draft ?? ""} />
       <input type="hidden" name="followUpDate" value={isBlacklist ? "" : iso} />
 
       {!blacklisted && (
@@ -138,8 +148,8 @@ function Inner({
         </div>
       )}
 
-      {outcome === "TERMIN_CLOSING" && <Alert kind="warn">Der Lead wird auf <b>Zweitgespräch (SC)</b> gesetzt.</Alert>}
-      {outcome === "TERMIN_SETTING" && (
+      {!draft && outcome === "TERMIN_CLOSING" && <Alert kind="warn">Der Lead wird auf <b>Zweitgespräch (SC)</b> gesetzt.</Alert>}
+      {!draft && outcome === "TERMIN_SETTING" && (
         <Alert kind="warn">Der Lead wird auf <b>Erstgespräch (QC)</b> gesetzt (falls er noch davor steht).</Alert>
       )}
       {isBlacklist && (
@@ -147,14 +157,21 @@ function Inner({
           Der Lead wird auf die <b>Blacklist</b> gesetzt: keine Anrufe/E-Mails mehr, offene Wiedervorlagen werden gelöscht.
         </Alert>
       )}
-      {outcome === "KEIN_INTERESSE" && (
+      {!draft && outcome === "KEIN_INTERESSE" && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="markLost" defaultChecked className="accent-indigo-600" />
           Lead als <b>Verloren</b> markieren
         </label>
       )}
 
-      <textarea name="note" rows={3} placeholder={outcome ? "Notiz zum Gespräch …" : "Notiz …"} className={inputCls} />
+      <textarea
+        name="note"
+        rows={3}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder={outcome ? "Notiz zum Gespräch …" : "Notiz …"}
+        className={inputCls}
+      />
 
       {!isBlacklist && !blacklisted && (
         <div className="rounded-md bg-zinc-50 p-3">
@@ -194,14 +211,109 @@ function Inner({
         </div>
       )}
 
+      {dueTasks.length > 0 && !isBlacklist && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-sm">
+          <div className="mb-1 text-xs font-medium text-emerald-800">Fällige Aufgaben zu diesem Lead</div>
+          {dueTasks.map((t) => (
+            <label key={t.id} className="flex items-center gap-2 py-0.5">
+              <input
+                type="checkbox"
+                name="completeTask"
+                value={t.id}
+                checked={complete.includes(t.id)}
+                onChange={(e) => setComplete((c) => (e.target.checked ? [...c, t.id] : c.filter((x) => x !== t.id)))}
+                className="accent-emerald-600"
+              />
+              <span>{t.title}</span>
+              <span className="text-xs text-zinc-500">
+                {t.due} · {t.assignee}
+              </span>
+            </label>
+          ))}
+          <div className="mt-1 text-xs text-zinc-500">Angehakte Aufgaben werden beim Speichern erledigt.</div>
+        </div>
+      )}
+
       {(clientError || state?.error) && <Alert kind="error">{clientError || state?.error}</Alert>}
       <div className="flex justify-end">
         <button type="submit" className={isBlacklist ? btn.danger : btn.primary} disabled={pending}>
-          {pending ? "Speichern …" : isBlacklist ? "Auf Blacklist setzen" : "Eintrag speichern"}
+          {pending
+            ? "Speichern …"
+            : isBlacklist
+              ? "Auf Blacklist setzen"
+              : complete.length && dueTasks.length
+                ? "Speichern & Aufgabe erledigt"
+                : "Speichern"}
         </button>
       </div>
     </form>
   );
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-sm">
+        <StatusBar
+          status={status}
+          draft={draft}
+          onDraft={(s) => {
+            setDraft(s);
+            setClientError("");
+          }}
+        />
+        {blockMenu}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="space-y-6">
+          <Card title="Neuer Eintrag">
+            {state?.ok && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                <span>
+                  ✓ Gespeichert{state.completed ? ` · ${state.completed === 1 ? "Aufgabe" : `${state.completed} Aufgaben`} erledigt` : ""}
+                  {state.completed && !state.nextLeadId ? " · keine weiteren fälligen Aufgaben 🎉" : ""}
+                </span>
+                {state.nextLeadId && (
+                  <Link href={`/leads/${state.nextLeadId}`} className={btn.primary}>
+                    Nächster Lead →
+                  </Link>
+                )}
+              </div>
+            )}
+            {form}
+          </Card>
+          {history}
+        </div>
+        <div className="space-y-6">{aside}</div>
+      </div>
+    </>
+  );
+}
+
+/** Warnt beim Verlassen der Seite, solange etwas Ungespeichertes erfasst ist. */
+function useUnsavedWarning(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const msg = "Du hast ungespeicherte Änderungen. Seite trotzdem verlassen?";
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = msg;
+    };
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!a || a.getAttribute("target") === "_blank") return;
+      const href = a.getAttribute("href") ?? "";
+      if (href.startsWith("tel:") || href.startsWith("mailto:") || href.startsWith("#")) return;
+      if (!confirm(msg)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty]);
 }
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {

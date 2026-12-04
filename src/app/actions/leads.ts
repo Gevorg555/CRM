@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { findDuplicates, type DuplicateMatch } from "@/lib/duplicates";
+import { endOfTodayBerlin } from "@/lib/format";
 import { BLOCK_OPTIONS, OUTCOMES_NEED_DATE, STATUS_LABELS } from "@/lib/labels";
 import { leadFromFormData, withNormalized } from "@/lib/lead-input";
 
@@ -50,9 +51,12 @@ export async function updateLead(id: string, _: LeadFormState, fd: FormData): Pr
   const before = await prisma.lead.findUniqueOrThrow({ where: { id } });
   const data = withNormalized(parsed.data);
   await prisma.$transaction([
-    prisma.lead.update({ where: { id }, data }),
+    prisma.lead.update({
+      where: { id },
+      data: { ...data, ...(data.status && data.status !== before.status && { statusChangedAt: new Date() }) },
+    }),
     ...(data.status && data.status !== before.status
-      ? [...(await statusActivity(id, user.id, before.status, data.status)), ...blacklistCleanup(id, data.status)]
+      ? [statusActivity(id, user.id, before.status, data.status), ...blacklistCleanup(id, data.status)]
       : []),
   ]);
   revalidatePath(`/leads/${id}`);
@@ -66,49 +70,11 @@ export async function deleteLead(fd: FormData) {
   redirect("/leads");
 }
 
-const STATUS_MERGE_MS = 10 * 60 * 1000;
-
-/**
- * Protokolliert einen Statuswechsel (unauffällig im Verlauf).
- * Mehrere Wechsel derselben Person innerhalb von 10 Minuten werden zu
- * einem Eintrag zusammengefasst ("Neu → Erstgespräch" statt fünf Klicks).
- */
-async function statusActivity(leadId: string, userId: string, from: LeadStatus, to: LeadStatus) {
-  // Rückgabe als Array: ein Prisma-Query direkt aus einer async-Funktion würde sofort (außerhalb der Transaktion) ausgeführt
-
-  const last = await prisma.activity.findFirst({ where: { leadId }, orderBy: { createdAt: "desc" } });
-  if (
-    last &&
-    last.type === ActivityType.STATUS &&
-    last.userId === userId &&
-    last.note?.includes(" → ") &&
-    Date.now() - last.createdAt.getTime() < STATUS_MERGE_MS
-  ) {
-    const origin = last.note.split(" → ")[0];
-    if (origin === STATUS_LABELS[to]) return [prisma.activity.delete({ where: { id: last.id } })];
-    return [prisma.activity.update({ where: { id: last.id }, data: { note: `${origin} → ${STATUS_LABELS[to]}` } })];
-  }
-  return [
-    prisma.activity.create({
-      data: { leadId, userId, type: ActivityType.STATUS, note: `${STATUS_LABELS[from]} → ${STATUS_LABELS[to]}` },
-    }),
-  ];
-}
-
-export async function setStatus(fd: FormData) {
-  const user = await requireUser();
-  const id = String(fd.get("id"));
-  const status = String(fd.get("status")) as LeadStatus;
-  if (!Object.values(LeadStatusEnum).includes(status)) return;
-  const lead = await prisma.lead.findUniqueOrThrow({ where: { id } });
-  if (lead.status === status) return;
-  await prisma.$transaction([
-    prisma.lead.update({ where: { id }, data: { status, ...(status === "BLACKLIST" && { blockedUntil: null }) } }),
-    ...(await statusActivity(id, user.id, lead.status, status)),
-    ...blacklistCleanup(id, status),
-  ]);
-  revalidatePath(`/leads/${id}`);
-  revalidatePath("/leads");
+/** Protokolliert einen Statuswechsel (erscheint unauffällig grau im Verlauf). */
+function statusActivity(leadId: string, userId: string, from: LeadStatus, to: LeadStatus, at = new Date()) {
+  return prisma.activity.create({
+    data: { leadId, userId, type: ActivityType.STATUS, note: `${STATUS_LABELS[from]} → ${STATUS_LABELS[to]}`, createdAt: at },
+  });
 }
 
 /** Blacklist: offene Wiedervorlagen entfernen – der Lead darf nicht mehr kontaktiert werden. */
@@ -157,9 +123,11 @@ export async function unblockLead(fd: FormData) {
   revalidatePath("/leads");
 }
 
-export type ActivityFormState = { error?: string; ok?: number } | undefined;
+export type ActivityFormState =
+  | { error?: string; ok?: number; completed?: number; nextLeadId?: string | null }
+  | undefined;
 
-/** Parst "YYYY-MM-DD" bzw. "YYYY-MM-DDTHH:mm" als lokale Zeit. */
+/** Parst "YYYY-MM-DD" bzw. "YYYY-MM-DDTHH:mm" bzw. ISO. */
 function parseDate(v: FormDataEntryValue | null) {
   const s = v ? String(v) : "";
   if (!s) return null;
@@ -167,6 +135,10 @@ function parseDate(v: FormDataEntryValue | null) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/**
+ * Speichert alles, was auf der Lead-Seite erfasst wurde, in einem Rutsch:
+ * Ergebnis/Notiz, gewählte Phase, Wiedervorlage und das Erledigen offener Aufgaben.
+ */
 export async function addActivity(leadId: string, _: ActivityFormState, fd: FormData): Promise<ActivityFormState> {
   const user = await requireUser();
 
@@ -174,17 +146,32 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
   const outcome = Object.values(OutcomeEnum).includes(rawOutcome as ContactOutcome) ? (rawOutcome as ContactOutcome) : null;
   // Kein Ergebnis = reine Notiz; "E-Mail geschickt" = E-Mail; sonst Kontakt
   const type: ActivityType = !outcome ? "NOTIZ" : outcome === "EMAIL_GESENDET" ? "EMAIL" : "KONTAKTIERT";
-
   const note = String(fd.get("note") ?? "").trim() || null;
-  if (!outcome && !note) return { error: "Bitte ein Ergebnis wählen oder eine Notiz eingeben" };
+  const rawStatus = String(fd.get("newStatus") ?? "");
+  const chosenStatus = Object.values(LeadStatusEnum).includes(rawStatus as LeadStatus) ? (rawStatus as LeadStatus) : null;
+
+  if (!outcome && !note && !chosenStatus) return { error: "Bitte ein Ergebnis wählen, eine Notiz eingeben oder eine Phase anklicken" };
 
   const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
-  if (lead.status === "BLACKLIST" && outcome) return { error: "Blacklist-Lead: nur Notizen möglich" };
+  if (lead.status === "BLACKLIST" && outcome && !chosenStatus) return { error: "Blacklist-Lead: nur Notizen möglich" };
   const leadName = nameOf(lead);
 
+  // Phase: explizit angeklickt schlägt Automatik
+  let newStatus: LeadStatus | null = chosenStatus;
+  if (!newStatus) {
+    if (outcome === "BLACKLIST") newStatus = "BLACKLIST";
+    else if (outcome === "TERMIN_CLOSING") newStatus = "CLOSING";
+    else if (outcome === "TERMIN_SETTING" && ["NEU", "OPENING", "VERLOREN", "UNQUALIFIZIERT"].includes(lead.status))
+      newStatus = "SETTING";
+    else if (outcome === "KEIN_INTERESSE" && fd.get("markLost") === "on") newStatus = "VERLOREN";
+    else if (lead.status === "NEU" && outcome) newStatus = "OPENING"; // erster Kontakt
+  }
+  if (newStatus === lead.status) newStatus = null;
+
   // Wiedervorlage (nicht bei Blacklist); bei Rückruf/Termin Pflicht
-  const followUpDate = outcome === "BLACKLIST" ? null : parseDate(fd.get("followUpDate"));
-  if (outcome && OUTCOMES_NEED_DATE.includes(outcome) && !followUpDate)
+  const toBlacklist = newStatus === "BLACKLIST";
+  const followUpDate = toBlacklist ? null : parseDate(fd.get("followUpDate"));
+  if (!toBlacklist && outcome && OUTCOMES_NEED_DATE.includes(outcome) && !followUpDate)
     return { error: outcome === "RUECKRUF" ? "Bitte angeben, wann der Rückruf ist" : "Bitte das Datum des Termins angeben" };
   const rawAssignee = String(fd.get("followUpAssignee") ?? "");
   const assigneeId =
@@ -200,47 +187,45 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
           ? `Zweitgespräch (SC): ${leadName}`
           : `Wiedervorlage: ${leadName}`;
 
-  // Automatische Phasenwechsel
-  let newStatus: LeadStatus | null = null;
-  if (outcome === "BLACKLIST") newStatus = "BLACKLIST";
-  else if (outcome === "TERMIN_CLOSING") newStatus = "CLOSING";
-  else if (outcome === "TERMIN_SETTING" && ["NEU", "OPENING", "VERLOREN", "UNQUALIFIZIERT"].includes(lead.status))
-    newStatus = "SETTING";
-  else if (outcome === "KEIN_INTERESSE" && fd.get("markLost") === "on") newStatus = "VERLOREN";
-  else if (lead.status === "NEU" && outcome) newStatus = "OPENING"; // erster Kontakt
-  if (newStatus === lead.status) newStatus = null;
+  // Offene Aufgaben dieses Leads, die mit dem Speichern erledigt werden
+  const completeIds = fd.getAll("completeTask").map(String).filter(Boolean);
+  const now = new Date();
 
   await prisma.$transaction([
-    prisma.activity.create({ data: { leadId, userId: user.id, type, outcome, note } }),
-    ...(newStatus
-      ? [
-          prisma.lead.update({
-            where: { id: leadId },
-            data: { status: newStatus, ...(newStatus === "BLACKLIST" && { blockedUntil: null }) },
-          }),
-          prisma.activity.create({
-            data: {
-              leadId,
-              userId: user.id,
-              type: ActivityType.STATUS,
-              note: `${STATUS_LABELS[lead.status]} → ${STATUS_LABELS[newStatus]}`,
-              createdAt: new Date(Date.now() + 1), // erscheint direkt über dem Eintrag
-            },
-          }),
-          ...blacklistCleanup(leadId, newStatus),
-        ]
-      : [prisma.lead.update({ where: { id: leadId }, data: { updatedAt: new Date() } })]),
+    ...(outcome || note ? [prisma.activity.create({ data: { leadId, userId: user.id, type, outcome, note, createdAt: now } })] : []),
+    prisma.lead.update({
+      where: { id: leadId },
+      data: {
+        updatedAt: now,
+        ...(outcome && { lastContactAt: now }),
+        ...(newStatus && { status: newStatus, statusChangedAt: now }),
+        ...(toBlacklist && { blockedUntil: null }),
+      },
+    }),
+    // Statuszeile direkt über dem Eintrag
+    ...(newStatus ? [statusActivity(leadId, user.id, lead.status, newStatus, new Date(now.getTime() + 1))] : []),
+    ...(completeIds.length && !toBlacklist
+      ? [prisma.task.updateMany({ where: { id: { in: completeIds }, leadId, done: false }, data: { done: true, completedAt: now } })]
+      : []),
+    ...(newStatus ? blacklistCleanup(leadId, newStatus) : []),
     ...(followUpDate
-      ? [
-          prisma.task.create({
-            data: { title: followUpTitle, dueDate: followUpDate, leadId, assigneeId, createdById: user.id },
-          }),
-        ]
+      ? [prisma.task.create({ data: { title: followUpTitle, dueDate: followUpDate, leadId, assigneeId, createdById: user.id } })]
       : []),
   ]);
-  revalidatePath("/leads");
-  revalidatePath(`/leads/${leadId}`);
-  return { ok: Date.now() };
+
+  // Nächster Lead aus der eigenen Aufgabenliste (fällig bis heute Abend)
+  let nextLeadId: string | null = null;
+  if (completeIds.length) {
+    const next = await prisma.task.findFirst({
+      where: { assigneeId: user.id, done: false, leadId: { not: leadId }, dueDate: { lte: endOfTodayBerlin() } },
+      orderBy: { dueDate: "asc" },
+      select: { leadId: true },
+    });
+    nextLeadId = next?.leadId ?? null;
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: Date.now(), completed: completeIds.length, nextLeadId };
 }
 
 export async function deleteActivity(fd: FormData) {

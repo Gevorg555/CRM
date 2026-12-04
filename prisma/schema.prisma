@@ -89,6 +89,17 @@ model User {
   activities   Activity[]
   tasks        Task[]     @relation("TaskAssignee")
   createdTasks Task[]     @relation("TaskCreator")
+  callLists    CallList[]
+}
+
+/** Vom Admin verteilte Lead-Liste, z. B. "Reaktivierung Verlorene Q3" */
+model CallList {
+  id          String   @id @default(cuid())
+  name        String
+  createdAt   DateTime @default(now())
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  tasks       Task[]
 }
 
 model Lead {
@@ -109,6 +120,9 @@ model Lead {
   status            LeadStatus     @default(NEU)
   // Sperre: Lead bis zu diesem Zeitpunkt nicht kontaktieren
   blockedUntil      DateTime?
+  // Seit wann der Lead im aktuellen Status ist / wann zuletzt Kontakt war (für Filter & Verteilung)
+  statusChangedAt   DateTime       @default(now())
+  lastContactAt     DateTime?
   coreBusiness      CoreBusiness[]
   employeeCount     Int?
   propertyCount     Int?
@@ -132,6 +146,8 @@ model Lead {
   @@index([companyNormalized])
   @@index([updatedAt])
   @@index([blockedUntil])
+  @@index([statusChangedAt])
+  @@index([lastContactAt])
 }
 
 model Activity {
@@ -161,7 +177,11 @@ model Task {
   createdById String?
   createdBy   User?     @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
+  // Gehört zu einer verteilten Liste (sonst normale Wiedervorlage)
+  listId      String?
+  list        CallList? @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@index([done, dueDate])
+  @@index([listId])
   @@index([assigneeId, done])
 }

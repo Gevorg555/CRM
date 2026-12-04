@@ -98,6 +98,15 @@ export const BLOCK_OPTIONS = [
   { days: 365, label: "1 Jahr" },
 ] as const;
 
+/** Zeitraum-Filter "Status seit mehr als …" / "Letzter Kontakt vor mehr als …" (in Tagen) */
+export const AGE_FILTER_OPTIONS = [
+  { days: 7, label: "1 Woche" },
+  { days: 30, label: "1 Monat" },
+  { days: 91, label: "3 Monaten" },
+  { days: 182, label: "6 Monaten" },
+  { days: 365, label: "1 Jahr" },
+] as const;
+
 export const CORE_BUSINESS_LABELS: Record<CoreBusiness, string> = {
   WEG_VERWALTUNG: "WEG-Verwaltung",
   MIETVERWALTUNG: "Mietverwaltung",

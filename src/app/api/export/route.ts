@@ -35,6 +35,8 @@ export async function GET(req: Request) {
       Quelle: l.source ? SOURCE_LABELS[l.source] : "",
       "Quelle Details": l.sourceDetail ?? "",
       Status: STATUS_LABELS[l.status],
+      "Status seit": fmtDate(l.statusChangedAt),
+      "Letzter Kontakt": l.lastContactAt ? fmtDate(l.lastContactAt) : "",
       Kerngeschäft: l.coreBusiness.map((c) => CORE_BUSINESS_LABELS[c]).join(", "),
       Mitarbeiter: l.employeeCount ?? "",
       Objekte: l.propertyCount ?? "",

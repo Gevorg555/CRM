@@ -2,13 +2,13 @@ import type { Prisma } from "@prisma/client";
 import type { LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { PhoneLink } from "@/components/contact-links";
-import { StatusSelect } from "@/components/status-select";
-import { ButtonLink, PageHeader, btn, cx, inputCls } from "@/components/ui";
+import { ButtonLink, PageHeader, StatusBadge, btn, cx, inputCls } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { endOfTodayBerlin, fmtDate, fmtDue, personName, startOfTodayBerlin } from "@/lib/format";
 import {
   ACTIVE_STAGES,
+  AGE_FILTER_OPTIONS,
   AGE_LABELS,
   COLOR_DOTS,
   COLOR_LABELS,
@@ -19,7 +19,7 @@ import {
   STATUS_LABELS,
   entries,
 } from "@/lib/labels";
-import { leadWhere } from "@/lib/lead-filter";
+import { FILTER_KEYS, leadWhere } from "@/lib/lead-filter";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 50;
@@ -29,12 +29,18 @@ type SP = Record<string, string | undefined>;
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireUser();
   const sp = await searchParams;
-  const sort = sp.sort === "company" ? "company" : sp.sort === "created" ? "created" : "updated";
+  const sort = sp.sort === "company" || sp.sort === "created" || sp.sort === "contact" ? sp.sort : "updated";
   const page = Math.max(1, Number(sp.page) || 1);
   const where = leadWhere(sp, { start: startOfTodayBerlin(), end: endOfTodayBerlin() });
 
   const orderBy: Prisma.LeadOrderByWithRelationInput =
-    sort === "company" ? { company: "asc" } : sort === "created" ? { createdAt: "desc" } : { updatedAt: "desc" };
+    sort === "company"
+      ? { company: "asc" }
+      : sort === "created"
+        ? { createdAt: "desc" }
+        : sort === "contact"
+          ? { lastContactAt: { sort: "asc", nulls: "first" } }
+          : { updatedAt: "desc" };
 
   const [leads, total, users, counts] = await Promise.all([
     prisma.lead.findMany({
@@ -58,7 +64,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v) p.set(k, v);
     return `/leads?${p.toString()}`;
   };
-  const hasFilter = ["q", "status", "cb", "age", "source", "owner", "color", "due"].some((k) => sp[k]);
+  const hasFilter = FILTER_KEYS.some((k) => sp[k]);
   const start = startOfTodayBerlin();
   const end = endOfTodayBerlin();
   const now = new Date();
@@ -118,9 +124,19 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <option value="">Farbtyp</option>
           {entries(COLOR_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        <select name="since" defaultValue={sp.since ?? ""} className={inputCls}>
+          <option value="">Status seit: egal</option>
+          {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>seit mehr als {o.label}</option>)}
+        </select>
+        <select name="contact" defaultValue={sp.contact ?? ""} className={inputCls}>
+          <option value="">Letzter Kontakt: egal</option>
+          <option value="never">noch nie kontaktiert</option>
+          {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>vor mehr als {o.label} / nie</option>)}
+        </select>
         <div className="flex gap-2">
           <select name="sort" defaultValue={sort} className={inputCls} title="Sortierung">
             <option value="updated">Zuletzt bearbeitet</option>
+            <option value="contact">Am längsten ohne Kontakt</option>
             <option value="created">Neueste zuerst</option>
             <option value="company">Firma A–Z</option>
           </select>
@@ -144,7 +160,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <th className="px-4 py-2.5 font-medium">Nächste Wiedervorlage</th>
               <th className="px-4 py-2.5 font-medium">Ort</th>
               <th className="px-4 py-2.5 font-medium">Zuständig</th>
-              <th className="px-4 py-2.5 font-medium">Bearbeitet</th>
+              <th className="px-4 py-2.5 font-medium">Letzter Kontakt</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
@@ -175,7 +191,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     {l.position && <div className="text-xs text-zinc-400">{l.position}</div>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5"><PhoneLink lead={l} /></td>
-                  <td className="px-4 py-2.5"><StatusSelect leadId={l.id} status={l.status} size="sm" /></td>
+                  <td className="px-4 py-2.5"><StatusBadge status={l.status} /></td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-xs">
                     {next ? (
                       <span
@@ -191,7 +207,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                   </td>
                   <td className="px-4 py-2.5">{l.city ?? "—"}</td>
                   <td className="px-4 py-2.5 text-zinc-600">{l.owner?.name ?? "—"}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-zinc-500">{fmtDate(l.updatedAt)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-zinc-500">{l.lastContactAt ? fmtDate(l.lastContactAt) : "nie"}</td>
                 </tr>
               );
             })}

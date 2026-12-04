@@ -10,8 +10,9 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
   - Neu: noch nie kontaktiert · In Ansprache: Kontaktversuche laufen · Erst-/Zweitgespräch: Termin vereinbart bzw. geführt
   - Intern heißen die Werte noch `OPENING` / `SETTING` / `CLOSING` (wichtig für CSV-Import/-Export und Datenbank)
   - Unqualifiziert = passt nicht zu uns, Verloren = hätte gepasst, will aber nicht (wichtig für die ICP-Auswertung)
-  - Status ändern: Klick auf die Pipeline-Leiste oben auf der Lead-Seite oder direkt in der Lead-Liste
-  - Statuswechsel erscheinen unauffällig grau im Verlauf; schnelle Wechsel hintereinander (10 Min.) werden zu einem Eintrag zusammengefasst
+  - Status ändern: Phase in der Leiste oben auf der Lead-Seite anklicken. Sie wird erst **zusammen mit dem Eintrag gespeichert** (ein Klick auf „Speichern“). In der Lead-Liste wird der Status nur angezeigt.
+  - Statuswechsel erscheinen unauffällig grau im Verlauf
+  - Ungespeicherte Änderungen: Warnung beim Verlassen der Seite
 - **Sperre** (oben beim Status; 1 Woche / 1 Monat / 6 Monate / 1 Jahr): Der Lead bleibt in seiner Phase, darf bis zum Datum nicht kontaktiert werden und erscheint danach automatisch als Wiedervorlage
 - **Blacklist**: Anruf- und Mail-Links gesperrt, offene Wiedervorlagen werden gelöscht, kann weder neu angelegt noch importiert werden und ist von Exporten ausgeschlossen
 - **Quelle mit Detail**: Empfehlung (von wem), Messe (welche), Recherche/Scraping (woher genau) …
@@ -23,6 +24,8 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
   - *Blacklist* setzt den Lead sofort auf die Blacklist
   - *Kein Interesse* bietet an, den Lead auf **Verloren** zu setzen
   - Wiedervorlage direkt im Eintrag: Morgen / 3 Tage / 1 Woche / 2 Wochen / 1 Monat / Datum, für wen. Bei *Rückruf* und *Termin* Pflicht
+- **Leads verteilen** (nur Admin, Menü „Leads verteilen“): filtern (Status, *Status seit*, *letzter Kontakt*, Zuständig, Kerngeschäft, Quelle, Ort …), Liste benennen, Personen wählen → die Leads werden gleichmäßig als Aufgaben verteilt (optional wird die Person auch *Zuständig*). Blacklist, gesperrte Leads und Leads aus offenen Listen sind ausgeschlossen. Fortschritt je Liste und Person.
+- **Aufgaben abarbeiten**: „▶ Abarbeiten“ öffnet den ersten fälligen Lead. Fällige Aufgaben werden beim Speichern des Eintrags mit erledigt („Speichern & Aufgabe erledigt“), danach geht es mit „Nächster Lead →“ weiter.
 - **Wiedervorlagen** mit Fälligkeitsdatum. Die Übersicht zeigt „Heute fällig / Überfällig“.
 - **Klick-zum-Anrufen** (`tel:`) und **Klick-zum-Mailen** (`mailto:`)
 - **Duplikat-Erkennung** über E-Mail, Telefon (normalisiert) und Firmenname, beim Anlegen und beim Import

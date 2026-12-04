@@ -7,13 +7,15 @@ import { cx } from "./ui";
 const items = [
   { href: "/", label: "Übersicht", icon: "🏠" },
   { href: "/leads", label: "Leads", icon: "👥" },
-  { href: "/tasks", label: "Wiedervorlagen", icon: "⏰" },
+  { href: "/tasks", label: "Aufgaben", icon: "⏰" },
   { href: "/import", label: "CSV-Import", icon: "📥" },
 ];
 
 export function Nav({ isAdmin, dueCount }: { isAdmin: boolean; dueCount: number }) {
   const path = usePathname();
-  const all = isAdmin ? [...items, { href: "/team", label: "Team", icon: "🧑‍🤝‍🧑" }] : items;
+  const all = isAdmin
+    ? [...items, { href: "/verteilen", label: "Leads verteilen", icon: "📤" }, { href: "/team", label: "Team", icon: "🧑‍🤝‍🧑" }]
+    : items;
   return (
     <nav className="flex flex-col gap-0.5">
       {all.map((i) => {

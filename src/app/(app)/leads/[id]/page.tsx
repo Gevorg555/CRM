@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addActivity, blockLead, deleteActivity, deleteLead, unblockLead } from "@/app/actions/leads";
-import { ActivityForm } from "@/components/activity-form";
-import { StatusBar } from "@/components/status-bar";
+import { LeadWorkspace } from "@/components/lead-workspace";
 import { ConfirmSubmit } from "@/components/submit-button";
 import { TaskList } from "@/components/task-list";
 import { ButtonLink, Card, btn, cx } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fmtDate, fmtDateTime, leadName, personName } from "@/lib/format";
+import { endOfTodayBerlin, fmtDate, fmtDateTime, fmtDue, leadName, personName } from "@/lib/format";
 import {
   ACTIVITY_ICONS,
   ACTIVITY_LABELS,
@@ -55,6 +54,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const contactAttempts = lead.activities.filter((a) => a.type === "KONTAKTIERT").length;
   const contact = contactState(lead);
   const entryCount = lead.activities.filter((a) => a.type !== "STATUS").length;
+  // Heute oder früher fällige offene Aufgaben – werden beim Speichern (optional) erledigt
+  const endToday = endOfTodayBerlin();
+  const dueTasks = lead.tasks
+    .filter((t) => t.dueDate <= endToday)
+    .map((t) => ({ id: t.id, title: t.title, due: fmtDue(t.dueDate), assignee: t.assignee?.name ?? "—", mine: t.assigneeId === user.id }));
   const website = lead.website && (lead.website.startsWith("http") ? lead.website : `https://${lead.website}`);
 
   return (
@@ -111,36 +115,30 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
       )}
 
-      {/* Status = Pipeline-Leiste (anklickbar) + Sperre */}
-      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-sm">
-        <StatusBar leadId={lead.id} status={lead.status} />
-        {contact.kind === "ok" && (
-          <details className="relative">
-            <summary className={cx(btn.ghost, "cursor-pointer list-none")}>🔒 Sperren</summary>
-            <div className="absolute right-0 z-10 mt-1 w-44 rounded-md border border-zinc-200 bg-white p-1 shadow-lg">
-              {BLOCK_OPTIONS.map((o) => (
-                <form key={o.days} action={blockLead}>
-                  <input type="hidden" name="id" value={lead.id} />
-                  <input type="hidden" name="days" value={o.days} />
-                  <button className="w-full rounded px-3 py-1.5 text-left text-sm hover:bg-zinc-100">für {o.label}</button>
-                </form>
-              ))}
-            </div>
-          </details>
-        )}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-6">
-          <Card title="Neuer Eintrag">
-            <ActivityForm
-              action={addActivity.bind(null, lead.id)}
-              blacklisted={contact.kind === "blacklist"}
-              users={users}
-              defaultAssignee={lead.ownerId ?? user.id}
-            />
-          </Card>
-
+      <LeadWorkspace
+        action={addActivity.bind(null, lead.id)}
+        status={lead.status}
+        blacklisted={contact.kind === "blacklist"}
+        users={users}
+        defaultAssignee={lead.ownerId ?? user.id}
+        dueTasks={dueTasks}
+        blockMenu={
+          contact.kind === "ok" && (
+            <details className="relative">
+              <summary className={cx(btn.ghost, "cursor-pointer list-none")}>🔒 Sperren</summary>
+              <div className="absolute right-0 z-10 mt-1 w-44 rounded-md border border-zinc-200 bg-white p-1 shadow-lg">
+                {BLOCK_OPTIONS.map((o) => (
+                  <form key={o.days} action={blockLead}>
+                    <input type="hidden" name="id" value={lead.id} />
+                    <input type="hidden" name="days" value={o.days} />
+                    <button className="w-full rounded px-3 py-1.5 text-left text-sm hover:bg-zinc-100">für {o.label}</button>
+                  </form>
+                ))}
+              </div>
+            </details>
+          )
+        }
+        history={
           <Card title={`Verlauf (${entryCount})`}>
             {lead.activities.length === 0 ? (
               <p className="text-sm text-zinc-500">Noch keine Einträge.</p>
@@ -191,10 +189,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </ol>
             )}
           </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card title="Offene Wiedervorlagen">
+        }
+        aside={
+          <>
+          <Card title="Offene Aufgaben & Wiedervorlagen">
             {lead.tasks.length > 0 ? (
               <TaskList tasks={lead.tasks} showAssignee />
             ) : (
@@ -265,8 +263,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </Row>
             </dl>
           </Card>
-        </div>
-      </div>
+          </>
+        }
+      />
     </>
   );
 }
