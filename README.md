@@ -6,21 +6,23 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
 
 - **Leads**: Kontaktdaten, Quelle (bei „Empfehlung“ mit *Empfohlen von*), Zuständig
 - **Rahmeninformationen (ICP)**: Kerngeschäft, Anzahl Mitarbeiter, verwaltete Objekte, Einheiten, geschätztes Alter
-- **Pipeline**: Neu → Opening → Setting → Closing → Abgeschlossen, dazu die Ausgänge *Verloren*, *Unqualifiziert* und *Blacklist*
-  - Neu: noch nie kontaktiert · Opening: Kontaktversuche laufen · Setting/Closing: Termin vereinbart
+- **Pipeline**: Neu → In Ansprache → Erstgespräch (QC) → Zweitgespräch (SC) → Abgeschlossen, dazu die Ausgänge *Verloren*, *Unqualifiziert* und *Blacklist*
+  - Neu: noch nie kontaktiert · In Ansprache: Kontaktversuche laufen · Erst-/Zweitgespräch: Termin vereinbart bzw. geführt
+  - Intern heißen die Werte noch `OPENING` / `SETTING` / `CLOSING` (wichtig für CSV-Import/-Export und Datenbank)
   - Unqualifiziert = passt nicht zu uns, Verloren = hätte gepasst, will aber nicht (wichtig für die ICP-Auswertung)
-  - Der Status wird oben auf der Lead-Seite oder direkt in der Lead-Liste geändert
-- **Sperre** (1 Woche / 1 Monat / 6 Monate / 1 Jahr): Der Lead bleibt in seiner Phase, darf bis zum Datum nicht kontaktiert werden und erscheint danach automatisch als Wiedervorlage
+  - Status ändern: Klick auf die Pipeline-Leiste oben auf der Lead-Seite oder direkt in der Lead-Liste
+  - Statuswechsel erscheinen unauffällig grau im Verlauf; schnelle Wechsel hintereinander (10 Min.) werden zu einem Eintrag zusammengefasst
+- **Sperre** (oben beim Status; 1 Woche / 1 Monat / 6 Monate / 1 Jahr): Der Lead bleibt in seiner Phase, darf bis zum Datum nicht kontaktiert werden und erscheint danach automatisch als Wiedervorlage
 - **Blacklist**: Anruf- und Mail-Links gesperrt, offene Wiedervorlagen werden gelöscht, kann weder neu angelegt noch importiert werden und ist von Exporten ausgeschlossen
 - **Quelle mit Detail**: Empfehlung (von wem), Messe (welche), Recherche/Scraping (woher genau) …
 - **Farbtyp** des Entscheiders (rot/gelb/grün/blau, geschätzt)
-- **Aktivitäten-Verlauf**: Kontaktiert (mit Ergebnis), E-Mail, Meeting, Notiz. Datum und Bearbeiter werden automatisch gesetzt.
-  - Ergebnis ist optional, z. B. *Erreicht*, *Entscheider erreicht*, *Vorzimmer* …
-  - Der erste Kontakt setzt einen neuen Lead automatisch auf **Opening**
-  - *Termin vereinbart (Setting/Closing)* setzt den Lead automatisch auf **Setting** bzw. **Closing**
+- **Eintrag** (ein Formular, keine Reiter): Ergebnis wählen oder nur Notiz schreiben. Datum und Bearbeiter werden automatisch gesetzt.
+  - Ergebnis ist optional, z. B. *Erreicht*, *Entscheider erreicht*, *Vorzimmer*, *E-Mail geschickt* … Ohne Ergebnis = Notiz
+  - Der erste Kontakt setzt einen neuen Lead automatisch auf **In Ansprache**
+  - *Erstgespräch/Zweitgespräch vereinbart* setzt den Lead automatisch auf **Erstgespräch (QC)** bzw. **Zweitgespräch (SC)**
   - *Blacklist* setzt den Lead sofort auf die Blacklist
   - *Kein Interesse* bietet an, den Lead auf **Verloren** zu setzen
-  - *Rückruf* und *Termin* legen direkt eine Wiedervorlage an
+  - Wiedervorlage direkt im Eintrag: Morgen / 3 Tage / 1 Woche / 2 Wochen / 1 Monat / Datum, für wen. Bei *Rückruf* und *Termin* Pflicht
 - **Wiedervorlagen** mit Fälligkeitsdatum. Die Übersicht zeigt „Heute fällig / Überfällig“.
 - **Klick-zum-Anrufen** (`tel:`) und **Klick-zum-Mailen** (`mailto:`)
 - **Duplikat-Erkennung** über E-Mail, Telefon (normalisiert) und Firmenname, beim Anlegen und beim Import

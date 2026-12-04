@@ -10,9 +10,9 @@ import type {
 
 export const STATUS_LABELS: Record<LeadStatus, string> = {
   NEU: "Neu",
-  OPENING: "Opening",
-  SETTING: "Setting",
-  CLOSING: "Closing",
+  OPENING: "In Ansprache",
+  SETTING: "Erstgespräch (QC)",
+  CLOSING: "Zweitgespräch (SC)",
   ABGESCHLOSSEN: "Abgeschlossen",
   VERLOREN: "Verloren",
   UNQUALIFIZIERT: "Unqualifiziert",
@@ -22,15 +22,19 @@ export const STATUS_LABELS: Record<LeadStatus, string> = {
 export const STATUS_HINTS: Record<LeadStatus, string> = {
   NEU: "Noch nie kontaktiert",
   OPENING: "Kontaktversuche laufen, noch kein Termin",
-  SETTING: "Setting-Termin vereinbart",
-  CLOSING: "Closing-Termin vereinbart",
+  SETTING: "Erstgespräch (QC) vereinbart bzw. geführt",
+  CLOSING: "Zweitgespräch (SC) vereinbart bzw. geführt",
   ABGESCHLOSSEN: "Kunde gewonnen",
   VERLOREN: "Hätte gepasst, will aber nicht",
   UNQUALIFIZIERT: "Passt nicht zu uns",
   BLACKLIST: "Darf nicht mehr kontaktiert werden",
 };
 
-/** Die Hauptphasen in Reihenfolge – der Rest sind Ausgänge */
+/**
+ * Die Hauptphasen in Reihenfolge – der Rest sind Ausgänge.
+ * Hinweis: Die internen Werte heißen aus historischen Gründen noch
+ * OPENING / SETTING / CLOSING – angezeigt werden In Ansprache / Erstgespräch / Zweitgespräch.
+ */
 export const PIPELINE_STAGES: LeadStatus[] = ["NEU", "OPENING", "SETTING", "CLOSING", "ABGESCHLOSSEN"];
 export const EXIT_STAGES: LeadStatus[] = ["VERLOREN", "UNQUALIFIZIERT", "BLACKLIST"];
 /** Phasen, in denen ein Lead aktiv bearbeitet wird */
@@ -111,11 +115,11 @@ export const AGE_LABELS: Record<AgeRange, string> = {
 };
 
 export const ACTIVITY_LABELS: Record<ActivityType, string> = {
-  KONTAKTIERT: "Kontaktiert (Anruf)",
+  KONTAKTIERT: "Kontakt",
   EMAIL: "E-Mail",
   MEETING: "Meeting",
   NOTIZ: "Notiz",
-  STATUS: "Änderung",
+  STATUS: "Status",
 };
 
 export const ACTIVITY_ICONS: Record<ActivityType, string> = {
@@ -126,18 +130,23 @@ export const ACTIVITY_ICONS: Record<ActivityType, string> = {
   STATUS: "🔀",
 };
 
+/** Reihenfolge = Reihenfolge der Buttons im Eintrag-Formular */
 export const OUTCOME_LABELS: Record<ContactOutcome, string> = {
-  ERREICHT: "Erreicht",
-  ENTSCHEIDER_ERREICHT: "Entscheider erreicht",
   NICHT_ERREICHT: "Nicht erreicht / Mailbox",
   VORZIMMER: "An Vorzimmer gescheitert",
   ENTSCHEIDER_NICHT_VOR_ORT: "Entscheider nicht vor Ort",
+  ERREICHT: "Erreicht",
+  ENTSCHEIDER_ERREICHT: "Entscheider erreicht",
   RUECKRUF: "Rückruf vereinbart",
+  EMAIL_GESENDET: "E-Mail geschickt",
   KEIN_INTERESSE: "Kein Interesse",
-  TERMIN_SETTING: "Termin vereinbart (Setting)",
-  TERMIN_CLOSING: "Termin vereinbart (Closing)",
+  TERMIN_SETTING: "Erstgespräch vereinbart (QC)",
+  TERMIN_CLOSING: "Zweitgespräch vereinbart (SC)",
   BLACKLIST: "Blacklist (nicht mehr kontaktieren)",
 };
+
+/** Ergebnisse, bei denen eine Wiedervorlage / ein Termin Pflicht ist */
+export const OUTCOMES_NEED_DATE: ContactOutcome[] = ["RUECKRUF", "TERMIN_SETTING", "TERMIN_CLOSING"];
 
 export function entries<K extends string>(rec: Record<K, string>) {
   return Object.entries(rec) as [K, string][];

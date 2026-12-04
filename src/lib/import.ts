@@ -21,9 +21,9 @@ export function mapStatus(v?: string): LeadStatus | undefined {
   if (!s) return undefined;
   if (s.includes("blacklist") || s.includes("sperr")) return "BLACKLIST";
   if (s.includes("unqualif")) return "UNQUALIFIZIERT";
-  if (s.includes("closing")) return "CLOSING";
-  if (s.includes("setting")) return "SETTING";
-  if (s.includes("opening") || s.includes("kontaktiert")) return "OPENING";
+  if (s.includes("closing") || s.includes("zweitgespr") || s === "sc") return "CLOSING";
+  if (s.includes("setting") || s.includes("erstgespr") || s === "qc") return "SETTING";
+  if (s.includes("opening") || s.includes("kontaktiert") || s.includes("ansprache")) return "OPENING";
   if (s.includes("abgeschlossen") || s.includes("gewonnen") || s.includes("kunde") || s.includes("won")) return "ABGESCHLOSSEN";
   if (s.includes("verloren") || s.includes("kein interesse") || s.includes("lost")) return "VERLOREN";
   return "NEU";
