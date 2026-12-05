@@ -18,7 +18,7 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
 - **Quelle mit Detail**: Empfehlung (von wem), Messe (welche), Recherche/Scraping (woher genau) …
 - **Farbtyp** des Entscheiders (rot/gelb/grün/blau, geschätzt)
 - **Eintrag** (ein Formular, keine Reiter): Ergebnis wählen oder nur Notiz schreiben. Datum und Bearbeiter werden automatisch gesetzt.
-  - Ergebnis ist optional, z. B. *Erreicht*, *Entscheider erreicht*, *Vorzimmer*, *E-Mail geschickt* … Ohne Ergebnis = Notiz
+  - Zwei Zeilen, beide optional: **Erreicht?** (Nicht erreicht, Vorzimmer, Entscheider erreicht …) und **Ergebnis** (Rückruf, Kein Interesse, QC/SC vereinbart …). Ohne Auswahl = Notiz
   - Der erste Kontakt setzt einen neuen Lead automatisch auf **In Ansprache**
   - *Erstgespräch/Zweitgespräch vereinbart* setzt den Lead automatisch auf **Erstgespräch (QC)** bzw. **Zweitgespräch (SC)**
   - *Blacklist* setzt den Lead sofort auf die Blacklist
@@ -27,6 +27,8 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
 - **Zuständigkeit**: Importierte und neu angelegte Leads haben zunächst keinen Zuständigen. Zuständig wird man durch das Verteilen (oder manuell über „Bearbeiten“).
 - **Leads verteilen** (nur Admin, Menü „Leads verteilen“): filtern (Status, *Status seit*, *letzter Kontakt*, Zuständig, Kerngeschäft, Quelle, Ort …), Liste benennen, Personen wählen → die Leads werden gleichmäßig als Aufgaben verteilt (optional wird die Person auch *Zuständig*). Blacklist, gesperrte Leads und Leads aus offenen Listen sind ausgeschlossen. Fortschritt je Liste und Person.
 - **Aufgaben abarbeiten**: „▶ Abarbeiten“ öffnet den ersten fälligen Lead. Fällige Aufgaben werden beim Speichern des Eintrags mit erledigt („Speichern & Aufgabe erledigt“), danach geht es mit „Nächster Lead →“ weiter.
+- **Termine (QC/SC)**: „QC/SC vereinbart“ legt einen Termin an. Ist er fällig, erscheint auf der Lead-Seite „Ergebnis eintragen“: geführt / No-Show / abgesagt, danach z. B. SC vereinbart, Follow-Up, Unqualifiziert, Closing. Status und Folgetermin werden automatisch gesetzt.
+- **Auswertung** (Menü „Auswertung“): Kennzahlen wie im Tracking-Sheet (Cold Calling, Qualify, Closing) pro Tag, Summe, Ø pro Arbeitstag, Quoten und Sales Funnel – je Monat, für das Team oder pro Person. Anrufe zählen für den Anrufer, Termine (inkl. No-Show) für den, der sie gelegt hat.
 - **Wiedervorlagen** mit Fälligkeitsdatum. Die Übersicht zeigt „Heute fällig / Überfällig“.
 - **Klick-zum-Anrufen** (`tel:`) und **Klick-zum-Mailen** (`mailto:`)
 - **Duplikat-Erkennung** über E-Mail, Telefon (normalisiert) und Firmenname, beim Anlegen und beim Import

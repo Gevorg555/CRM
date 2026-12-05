@@ -49,3 +49,14 @@ export function leadName(l: { company: string | null; firstName: string | null; 
 export function personName(l: { firstName: string | null; lastName: string | null }) {
   return [l.firstName, l.lastName].filter(Boolean).join(" ");
 }
+
+/** Kalendertag in Berliner Zeit als "YYYY-MM-DD" */
+export function berlinYmd(d: Date) {
+  return d.toLocaleDateString("sv-SE", { timeZone: TZ });
+}
+
+/** Beginn (00:00 Berliner Zeit) eines Tages "YYYY-MM-DD" als Date */
+export function berlinStartOfDay(ymd: string) {
+  const noonUtc = new Date(`${ymd}T12:00:00.000Z`);
+  return new Date(new Date(`${ymd}T00:00:00.000Z`).getTime() - berlinOffsetMinutes(noonUtc) * 60000);
+}

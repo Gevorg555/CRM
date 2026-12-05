@@ -1,6 +1,9 @@
+import type { ContactOutcome } from "@prisma/client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addActivity, blockLead, deleteActivity, deleteLead, unblockLead } from "@/app/actions/leads";
+import { saveAppointmentResult } from "@/app/actions/appointments";
+import { AppointmentResultForm } from "@/components/appointment-result-form";
 import { LeadWorkspace } from "@/components/lead-workspace";
 import { ConfirmSubmit } from "@/components/submit-button";
 import { TaskList } from "@/components/task-list";
@@ -12,12 +15,15 @@ import {
   ACTIVITY_ICONS,
   ACTIVITY_LABELS,
   AGE_LABELS,
+  APPOINTMENT_LABELS,
   BLOCK_OPTIONS,
   COLOR_DOTS,
   COLOR_HINTS,
   COLOR_LABELS,
   CORE_BUSINESS_LABELS,
+  NEXT_LABELS,
   OUTCOME_LABELS,
+  RESULT_LABELS,
   SOURCE_LABELS,
 } from "@/lib/labels";
 import { contactState } from "@/lib/contact";
@@ -36,6 +42,23 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+function OutcomeChip({ k }: { k: ContactOutcome }) {
+  return (
+    <span
+      className={cx(
+        "rounded px-1.5 py-0.5 text-xs font-medium",
+        k.startsWith("TERMIN")
+          ? "bg-emerald-100 text-emerald-800"
+          : k === "KEIN_INTERESSE" || k === "BLACKLIST"
+            ? "bg-red-100 text-red-700"
+            : "bg-zinc-100 text-zinc-700",
+      )}
+    >
+      {OUTCOME_LABELS[k]}
+    </span>
+  );
+}
+
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
@@ -45,7 +68,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       include: {
         owner: { select: { name: true } },
         activities: { orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } },
-        tasks: { where: { done: false }, orderBy: { dueDate: "asc" }, include: { assignee: { select: { name: true } } } },
+        tasks: {
+          where: { done: false },
+          orderBy: { dueDate: "asc" },
+          include: { assignee: { select: { name: true } }, appointment: { select: { id: true } } },
+        },
+        appointments: { orderBy: { scheduledAt: "desc" }, include: { bookedBy: { select: { name: true } } } },
       },
     }),
     prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -57,9 +85,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const entryCount = lead.activities.filter((a) => a.type !== "STATUS").length;
   // Heute oder früher fällige offene Aufgaben – werden beim Speichern (optional) erledigt
   const endToday = endOfTodayBerlin();
+  // Termin-Aufgaben (QC/SC) werden über das Termin-Ergebnis erledigt, nicht über den Haken
   const dueTasks = lead.tasks
-    .filter((t) => t.dueDate <= endToday)
+    .filter((t) => t.dueDate <= endToday && !t.appointment)
     .map((t) => ({ id: t.id, title: t.title, due: fmtDue(t.dueDate), assignee: t.assignee?.name ?? "—", mine: t.assigneeId === user.id }));
+  const pendingAppointments = lead.appointments.filter((a) => !a.result && a.scheduledAt <= endToday);
   const icpFilled =
     lead.coreBusiness.length > 0 || lead.employeeCount != null || lead.propertyCount != null || lead.unitCount != null || !!lead.ageRange || !!lead.colorType;
   const website = lead.website && (lead.website.startsWith("http") ? lead.website : `https://${lead.website}`);
@@ -152,6 +182,20 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </details>
           )
         }
+        top={
+          pendingAppointments.length > 0 && (
+            <div className="space-y-3">
+              {pendingAppointments.map((a) => (
+                <AppointmentResultForm
+                  key={a.id}
+                  action={saveAppointmentResult.bind(null, a.id)}
+                  type={a.type}
+                  title={`${APPOINTMENT_LABELS[a.type]} am ${fmtDue(a.scheduledAt)}${a.bookedBy ? ` · gelegt von ${a.bookedBy.name}` : ""}`}
+                />
+              ))}
+            </div>
+          )
+        }
         history={
           <Card title={`Verlauf (${entryCount})`}>
             {lead.activities.length === 0 ? (
@@ -170,22 +214,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                         {ACTIVITY_ICONS[a.type]}
                       </span>
                       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                        {a.outcome ? (
-                          <span
-                            className={cx(
-                              "rounded px-1.5 py-0.5 text-xs font-medium",
-                              a.outcome.startsWith("TERMIN")
-                                ? "bg-emerald-100 text-emerald-800"
-                                : a.outcome === "KEIN_INTERESSE" || a.outcome === "BLACKLIST"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-zinc-100 text-zinc-700",
-                            )}
-                          >
-                            {OUTCOME_LABELS[a.outcome]}
-                          </span>
-                        ) : (
-                          <span className="font-medium">{ACTIVITY_LABELS[a.type]}</span>
-                        )}
+                        {a.reach && <OutcomeChip k={a.reach} />}
+                        {a.outcome && <OutcomeChip k={a.outcome} />}
+                        {!a.reach && !a.outcome && <span className="font-medium">{ACTIVITY_LABELS[a.type]}</span>}
                         <span className="text-xs text-zinc-400">
                           {fmtDateTime(a.createdAt)} · {a.user?.name ?? "—"}
                         </span>
@@ -209,6 +240,34 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             {lead.tasks.length > 0 && (
               <Card title={`Offene Aufgaben (${lead.tasks.length})`}>
                 <TaskList tasks={lead.tasks} showAssignee />
+              </Card>
+            )}
+
+            {lead.appointments.length > 0 && (
+              <Card title="Termine">
+                <ul className="divide-y divide-zinc-100 text-sm">
+                  {lead.appointments.map((a) => (
+                    <li key={a.id} className="py-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium">{a.type}</span>
+                        <span className="text-xs text-zinc-500">{fmtDue(a.scheduledAt)}</span>
+                      </div>
+                      <div className="text-xs text-zinc-500">
+                        {a.result ? (
+                          <span className={cx(a.result === "GEFUEHRT" ? "text-emerald-700" : "text-red-600")}>
+                            {RESULT_LABELS[a.result]}
+                            {a.next && ` → ${NEXT_LABELS[a.next]}`}
+                          </span>
+                        ) : a.scheduledAt <= endToday ? (
+                          <span className="text-amber-700">Ergebnis fehlt</span>
+                        ) : (
+                          "geplant"
+                        )}
+                        {a.bookedBy && ` · gelegt von ${a.bookedBy.name}`}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </Card>
             )}
 

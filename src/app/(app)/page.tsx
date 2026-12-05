@@ -72,7 +72,7 @@ export default async function Dashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card
           title={`Heute fällig & überfällig (${dueTasks.length})`}
-          actions={<Link href="/tasks" className="text-xs text-indigo-600 hover:underline">Alle Wiedervorlagen →</Link>}
+          actions={<Link href="/tasks" className="text-xs text-indigo-600 hover:underline">Alle Aufgaben →</Link>}
         >
           {dueTasks.length === 0 ? (
             <p className="text-sm text-zinc-500">Nichts fällig – sauber! ✅</p>
@@ -95,8 +95,8 @@ export default async function Dashboard() {
                     </Link>
                     <span className="text-zinc-500">
                       {" · "}
-                      {a.outcome ? OUTCOME_LABELS[a.outcome] : ACTIVITY_LABELS[a.type]}
-                      {a.type === "STATUS" && a.note ? `: ${a.note}` : ""}
+                      {[a.reach, a.outcome].filter((x) => x !== null).map((x) => OUTCOME_LABELS[x]).join(" · ") || ACTIVITY_LABELS[a.type]}
+                      {(a.type === "STATUS" || a.type === "MEETING") && a.note ? `: ${a.note.split("\n")[0]}` : ""}
                     </span>
                     <div className="text-xs text-zinc-400">
                       {fmtDateTime(a.createdAt)} · {a.user?.name ?? "—"}

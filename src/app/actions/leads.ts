@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import type { ContactOutcome, LeadStatus } from "@prisma/client";
 import { ActivityType, LeadStatus as LeadStatusEnum, ContactOutcome as OutcomeEnum } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -8,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { findDuplicates, type DuplicateMatch } from "@/lib/duplicates";
 import { endOfTodayBerlin } from "@/lib/format";
-import { BLOCK_OPTIONS, OUTCOMES_NEED_DATE, STATUS_LABELS } from "@/lib/labels";
+import { BLOCK_OPTIONS, OUTCOMES_NEED_DATE, REACH_VALUES, STATUS_LABELS } from "@/lib/labels";
 import { leadFromFormData, withNormalized } from "@/lib/lead-input";
 
 export type LeadFormState =
@@ -142,18 +143,24 @@ function parseDate(v: FormDataEntryValue | null) {
 export async function addActivity(leadId: string, _: ActivityFormState, fd: FormData): Promise<ActivityFormState> {
   const user = await requireUser();
 
+  const isOutcome = (v: string) => Object.values(OutcomeEnum).includes(v as ContactOutcome);
+  const rawReach = String(fd.get("reach") ?? "");
   const rawOutcome = String(fd.get("outcome") ?? "");
-  const outcome = Object.values(OutcomeEnum).includes(rawOutcome as ContactOutcome) ? (rawOutcome as ContactOutcome) : null;
-  // Kein Ergebnis = reine Notiz; "E-Mail geschickt" = E-Mail; sonst Kontakt
-  const type: ActivityType = !outcome ? "NOTIZ" : outcome === "EMAIL_GESENDET" ? "EMAIL" : "KONTAKTIERT";
+  let reach = isOutcome(rawReach) && REACH_VALUES.includes(rawReach as ContactOutcome) ? (rawReach as ContactOutcome) : null;
+  const outcome = isOutcome(rawOutcome) && !REACH_VALUES.includes(rawOutcome as ContactOutcome) ? (rawOutcome as ContactOutcome) : null;
+  // Ein vereinbarter Termin setzt voraus, dass der Entscheider erreicht wurde
+  if (!reach && (outcome === "TERMIN_SETTING" || outcome === "TERMIN_CLOSING")) reach = "ENTSCHEIDER_ERREICHT";
+  // Anruf = "Erreicht?" gewählt oder ein Anruf-Ergebnis; nur "E-Mail geschickt" = E-Mail; sonst Notiz
+  const type: ActivityType = reach || (outcome && outcome !== "EMAIL_GESENDET") ? "KONTAKTIERT" : outcome ? "EMAIL" : "NOTIZ";
+  const contacted = !!(reach || outcome);
   const note = String(fd.get("note") ?? "").trim() || null;
   const rawStatus = String(fd.get("newStatus") ?? "");
   const chosenStatus = Object.values(LeadStatusEnum).includes(rawStatus as LeadStatus) ? (rawStatus as LeadStatus) : null;
 
-  if (!outcome && !note && !chosenStatus) return { error: "Bitte ein Ergebnis wählen, eine Notiz eingeben oder eine Phase anklicken" };
+  if (!contacted && !note && !chosenStatus) return { error: "Bitte ein Ergebnis wählen, eine Notiz eingeben oder eine Phase anklicken" };
 
   const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
-  if (lead.status === "BLACKLIST" && outcome && !chosenStatus) return { error: "Blacklist-Lead: nur Notizen möglich" };
+  if (lead.status === "BLACKLIST" && contacted && !chosenStatus) return { error: "Blacklist-Lead: nur Notizen möglich" };
   const leadName = nameOf(lead);
 
   // Phase: explizit angeklickt schlägt Automatik
@@ -164,7 +171,7 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
     else if (outcome === "TERMIN_SETTING" && ["NEU", "OPENING", "VERLOREN", "UNQUALIFIZIERT"].includes(lead.status))
       newStatus = "SETTING";
     else if (outcome === "KEIN_INTERESSE" && fd.get("markLost") === "on") newStatus = "VERLOREN";
-    else if (lead.status === "NEU" && outcome) newStatus = "OPENING"; // erster Kontakt
+    else if (lead.status === "NEU" && contacted) newStatus = "OPENING"; // erster Kontakt
   }
   if (newStatus === lead.status) newStatus = null;
 
@@ -187,17 +194,20 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
           ? `Zweitgespräch (SC): ${leadName}`
           : `Wiedervorlage: ${leadName}`;
 
+  const appointmentType = toBlacklist ? null : outcome === "TERMIN_SETTING" ? "QC" : outcome === "TERMIN_CLOSING" ? "SC" : null;
+  const taskId = randomUUID();
+
   // Offene Aufgaben dieses Leads, die mit dem Speichern erledigt werden
   const completeIds = fd.getAll("completeTask").map(String).filter(Boolean);
   const now = new Date();
 
   await prisma.$transaction([
-    ...(outcome || note ? [prisma.activity.create({ data: { leadId, userId: user.id, type, outcome, note, createdAt: now } })] : []),
+    ...(contacted || note ? [prisma.activity.create({ data: { leadId, userId: user.id, type, reach, outcome, note, createdAt: now } })] : []),
     prisma.lead.update({
       where: { id: leadId },
       data: {
         updatedAt: now,
-        ...(outcome && { lastContactAt: now }),
+        ...(contacted && { lastContactAt: now }),
         ...(newStatus && { status: newStatus, statusChangedAt: now }),
         ...(toBlacklist && { blockedUntil: null }),
       },
@@ -209,7 +219,11 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
       : []),
     ...(newStatus ? blacklistCleanup(leadId, newStatus) : []),
     ...(followUpDate
-      ? [prisma.task.create({ data: { title: followUpTitle, dueDate: followUpDate, leadId, assigneeId, createdById: user.id } })]
+      ? [prisma.task.create({ data: { id: taskId, title: followUpTitle, dueDate: followUpDate, leadId, assigneeId, createdById: user.id } })]
+      : []),
+    // Vereinbarter QC/SC wird als Termin gespeichert (Grundlage für Termin-Ergebnis und Auswertung)
+    ...(followUpDate && appointmentType
+      ? [prisma.appointment.create({ data: { leadId, type: appointmentType, scheduledAt: followUpDate, bookedById: user.id, taskId, createdAt: now } })]
       : []),
   ]);
 

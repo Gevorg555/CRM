@@ -4,7 +4,7 @@ import type { ContactOutcome, LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { type ReactNode, useActionState, useEffect, useState, useTransition } from "react";
 import type { ActivityFormState } from "@/app/actions/leads";
-import { OUTCOME_GROUPS, OUTCOME_LABELS, OUTCOMES_NEED_DATE } from "@/lib/labels";
+import { OUTCOME_GROUPS, OUTCOME_LABELS, OUTCOMES_NEED_DATE, REACH_VALUES } from "@/lib/labels";
 import { quickDate } from "./datetime-input";
 import { StatusBar } from "./status-bar";
 import { Alert, Card, btn, cx, inputCls, inputInline } from "./ui";
@@ -36,6 +36,8 @@ export function LeadWorkspace(props: {
   header: ReactNode;
   actions: ReactNode;
   banners?: ReactNode;
+  /** Oberhalb von "Neuer Eintrag" (z. B. fällige Termin-Ergebnisse) */
+  top?: ReactNode;
   history: ReactNode;
   aside: ReactNode;
 }) {
@@ -56,6 +58,7 @@ function Inner({
   header,
   actions,
   banners,
+  top,
   history,
   aside,
 }: Omit<Parameters<typeof LeadWorkspace>[0], "action"> & {
@@ -63,6 +66,7 @@ function Inner({
   formAction: (fd: FormData) => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const [reach, setReach] = useState<ContactOutcome | "">("");
   const [outcome, setOutcome] = useState<ContactOutcome | "">("");
   const [when, setWhen] = useState<string>(""); // "" = keine, "1"/"3"/… = Schnellwahl, "custom" = Datum
   const [custom, setCustom] = useState(quickDate(7));
@@ -70,7 +74,7 @@ function Inner({
   const [draft, setDraft] = useState<LeadStatus | null>(null);
   const [note, setNote] = useState("");
   const [complete, setComplete] = useState<string[]>(dueTasks.filter((t) => t.mine).map((t) => t.id));
-  useUnsavedWarning(!!(draft || outcome || note.trim() || when));
+  useUnsavedWarning(!!(draft || reach || outcome || note.trim() || when));
 
   const isBlacklist = outcome === "BLACKLIST" || draft === "BLACKLIST";
   const needsDate = !!outcome && OUTCOMES_NEED_DATE.includes(outcome);
@@ -83,8 +87,15 @@ function Inner({
     ? new Date(localValue).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
     : "";
 
-  function pickOutcome(k: ContactOutcome) {
+  function pick(k: ContactOutcome) {
+    if (REACH_VALUES.includes(k)) {
+      setReach(reach === k ? "" : k);
+      setClientError("");
+      return;
+    }
     const next = outcome === k ? "" : k;
+    // Termin vereinbart → Entscheider wurde erreicht
+    if ((next === "TERMIN_SETTING" || next === "TERMIN_CLOSING") && !reach) setReach("ENTSCHEIDER_ERREICHT");
     setOutcome(next);
     setClientError("");
     if (next === "RUECKRUF" && !when) setWhen("1");
@@ -100,7 +111,7 @@ function Inner({
       id="entry-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!outcome && !note.trim() && !draft) {
+        if (!reach && !outcome && !note.trim() && !draft) {
           setClientError("Bitte ein Ergebnis wählen, eine Notiz eingeben oder oben eine Phase anklicken");
           return;
         }
@@ -114,6 +125,7 @@ function Inner({
       }}
       className="space-y-3"
     >
+      <input type="hidden" name="reach" value={reach} />
       <input type="hidden" name="outcome" value={outcome} />
       <input type="hidden" name="newStatus" value={draft ?? ""} />
       <input type="hidden" name="followUpDate" value={isBlacklist ? "" : iso} />
@@ -124,16 +136,18 @@ function Inner({
             <div key={g.label} className="flex items-start gap-1.5">
               <span className="w-24 shrink-0 pt-1.5 text-xs text-zinc-500">{g.label}</span>
               <div className="flex flex-wrap gap-1.5">
-              {g.items.map(({ k, short }) => (
+              {g.items.map(({ k, short }) => {
+                const on = reach === k || outcome === k;
+                return (
                 <button
                   key={k}
                   type="button"
-                  aria-pressed={outcome === k}
+                  aria-pressed={on}
                   title={OUTCOME_LABELS[k]}
-                  onClick={() => pickOutcome(k)}
+                  onClick={() => pick(k)}
                   className={cx(
                     "rounded-full border px-3 py-1 text-sm",
-                    outcome === k
+                    on
                       ? k === "BLACKLIST"
                         ? "border-red-600 bg-red-600 text-white"
                         : "border-indigo-600 bg-indigo-600 text-white"
@@ -144,7 +158,8 @@ function Inner({
                 >
                   {short}
                 </button>
-              ))}
+                );
+              })}
               </div>
             </div>
           ))}
@@ -172,7 +187,7 @@ function Inner({
         rows={3}
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder={outcome ? "Notiz zum Gespräch …" : "Notiz …"}
+        placeholder={reach || outcome ? "Notiz zum Gespräch …" : "Notiz …"}
         className={inputCls}
       />
 
@@ -291,6 +306,7 @@ function Inner({
       </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
+          {top}
           <Card title="Neuer Eintrag" actions={<span className="text-xs text-zinc-400">📅 {today}</span>}>
             {form}
           </Card>

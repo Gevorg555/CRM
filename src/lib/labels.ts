@@ -1,5 +1,8 @@
 import type {
   ActivityType,
+  AppointmentNext,
+  AppointmentResult,
+  AppointmentType,
   AgeRange,
   ColorType,
   ContactOutcome,
@@ -126,7 +129,7 @@ export const AGE_LABELS: Record<AgeRange, string> = {
 export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   KONTAKTIERT: "Kontakt",
   EMAIL: "E-Mail",
-  MEETING: "Meeting",
+  MEETING: "Termin",
   NOTIZ: "Notiz",
   STATUS: "Status",
 };
@@ -178,6 +181,24 @@ export const OUTCOME_GROUPS: { label: string; items: { k: ContactOutcome; short:
     ],
   },
 ];
+
+/** Werte der Zeile "Erreicht?" (Feld reach) – der Rest ist "Ergebnis" (Feld outcome) */
+export const REACH_VALUES: ContactOutcome[] = ["NICHT_ERREICHT", "VORZIMMER", "ENTSCHEIDER_NICHT_VOR_ORT", "ERREICHT", "ENTSCHEIDER_ERREICHT"];
+
+export const APPOINTMENT_LABELS: Record<AppointmentType, string> = { QC: "Erstgespräch (QC)", SC: "Zweitgespräch (SC)" };
+export const RESULT_LABELS: Record<AppointmentResult, string> = { GEFUEHRT: "Geführt", NO_SHOW: "No-Show", ABGESAGT: "Abgesagt" };
+export const NEXT_LABELS: Record<AppointmentNext, string> = {
+  UNQUALIFIZIERT: "Unqualifiziert",
+  FOLLOW_UP: "Follow-Up",
+  SC_VEREINBART: "SC vereinbart",
+  CLOSING: "Closing (gewonnen)",
+  VERLOREN: "Verloren",
+};
+/** Mögliche nächste Schritte nach einem geführten Termin */
+export const NEXT_OPTIONS: Record<AppointmentType, AppointmentNext[]> = {
+  QC: ["SC_VEREINBART", "FOLLOW_UP", "UNQUALIFIZIERT", "VERLOREN"],
+  SC: ["CLOSING", "FOLLOW_UP", "VERLOREN"],
+};
 
 /** Ergebnisse, bei denen eine Wiedervorlage / ein Termin Pflicht ist */
 export const OUTCOMES_NEED_DATE: ContactOutcome[] = ["RUECKRUF", "TERMIN_SETTING", "TERMIN_CLOSING"];
