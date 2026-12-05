@@ -18,7 +18,6 @@ import {
   COLOR_LABELS,
   CORE_BUSINESS_LABELS,
   OUTCOME_LABELS,
-  SOURCE_DETAIL_LABELS,
   SOURCE_LABELS,
 } from "@/lib/labels";
 import { contactState } from "@/lib/contact";
@@ -26,11 +25,13 @@ import { phoneHref } from "@/lib/normalize";
 
 export const dynamic = "force-dynamic";
 
+/** Zeile in der Detail-Karte – leere Felder werden gar nicht angezeigt. */
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  if (children === null || children === undefined || children === false || children === "") return null;
   return (
-    <div className="grid grid-cols-[9rem_1fr] gap-2 py-1.5 text-sm">
+    <div className="grid grid-cols-[7.5rem_1fr] gap-2 py-1.5 text-sm">
       <dt className="text-zinc-500">{label}</dt>
-      <dd className="min-w-0 break-words">{children ?? <span className="text-zinc-300">—</span>}</dd>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
 }
@@ -59,6 +60,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const dueTasks = lead.tasks
     .filter((t) => t.dueDate <= endToday)
     .map((t) => ({ id: t.id, title: t.title, due: fmtDue(t.dueDate), assignee: t.assignee?.name ?? "—", mine: t.assigneeId === user.id }));
+  const icpFilled =
+    lead.coreBusiness.length > 0 || lead.employeeCount != null || lead.propertyCount != null || lead.unitCount != null || !!lead.ageRange || !!lead.colorType;
   const website = lead.website && (lead.website.startsWith("http") ? lead.website : `https://${lead.website}`);
 
   return (
@@ -72,7 +75,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{leadName(lead)}</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            {lead.company && personName(lead) && `${personName(lead)}${lead.position ? `, ${lead.position}` : ""} · `}
+            {lead.company && personName(lead) && (
+              <span className="text-zinc-700">{`${personName(lead)}${lead.position ? `, ${lead.position}` : ""}`} · </span>
+            )}
             {contactAttempts} Kontaktversuch{contactAttempts === 1 ? "" : "e"} · angelegt {fmtDate(lead.createdAt)}
           </p>
           {/* Schnellaktionen – gesperrt bei Blacklist/Sperre */}
@@ -80,13 +85,18 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             {contact.kind === "ok" ? (
               <>
                 {lead.phone && <a href={phoneHref(lead.phone)} className={btn.primary}>📞 {lead.phone}</a>}
-                {lead.email && <a href={`mailto:${lead.email}`} className={btn.secondary}>✉️ E-Mail schreiben</a>}
+                {lead.email && <a href={`mailto:${lead.email}`} className={btn.secondary}>✉️ {lead.email}</a>}
               </>
             ) : (
-              lead.phone && <span className={cx(btn.secondary, "cursor-not-allowed opacity-60")}>📞 {lead.phone}</span>
+              <>
+                {lead.phone && <span className={cx(btn.secondary, "cursor-not-allowed opacity-60")}>📞 {lead.phone}</span>}
+                {lead.email && <span className={cx(btn.secondary, "cursor-not-allowed opacity-60")}>✉️ {lead.email}</span>}
+              </>
             )}
             {website && (
-              <a href={website} target="_blank" rel="noreferrer" className={btn.secondary}>🌐 Website</a>
+              <a href={website} target="_blank" rel="noreferrer" className={btn.secondary}>
+                🌐 {lead.website!.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "")}
+              </a>
             )}
           </div>
         </div>
@@ -196,77 +206,50 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         }
         aside={
           <>
-          <Card title="Offene Aufgaben & Wiedervorlagen">
-            {lead.tasks.length > 0 ? (
-              <TaskList tasks={lead.tasks} showAssignee />
-            ) : (
-              <p className="text-sm text-zinc-500">Keine. Neue Wiedervorlagen setzt du direkt beim Eintrag.</p>
+            {lead.tasks.length > 0 && (
+              <Card title={`Offene Aufgaben (${lead.tasks.length})`}>
+                <TaskList tasks={lead.tasks} showAssignee />
+              </Card>
             )}
-          </Card>
 
-          <Card title="Kontakt">
-            <dl className="divide-y divide-zinc-100">
-              <Row label="Ansprechpartner">{personName(lead) || null}</Row>
-              <Row label="Position">{lead.position}</Row>
-              <Row label="Telefon">
-                {lead.phone &&
-                  (contact.kind === "ok" ? (
-                    <a href={phoneHref(lead.phone)} className="text-indigo-600 hover:underline">{lead.phone}</a>
-                  ) : (
-                    <span className="text-zinc-400">{lead.phone}</span>
-                  ))}
-              </Row>
-              <Row label="E-Mail">
-                {lead.email &&
-                  (contact.kind === "ok" ? (
-                    <a href={`mailto:${lead.email}`} className="text-indigo-600 hover:underline">{lead.email}</a>
-                  ) : (
-                    <span className="text-zinc-400">{lead.email}</span>
-                  ))}
-              </Row>
-              <Row label="Website">
-                {website && <a href={website} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">{lead.website}</a>}
-              </Row>
-              <Row label="Adresse">
-                {lead.street || lead.zip || lead.city ? (
-                  <>
-                    {lead.street}
-                    {lead.street && <br />}
-                    {[lead.zip, lead.city].filter(Boolean).join(" ")}
-                  </>
-                ) : null}
-              </Row>
-            </dl>
-          </Card>
-
-          <Card title="Herkunft">
-            <dl className="divide-y divide-zinc-100">
-              <Row label="Quelle">{lead.source && SOURCE_LABELS[lead.source]}</Row>
-              {lead.source && <Row label={SOURCE_DETAIL_LABELS[lead.source].replace(/\s*\(.*\)$/, "")}>{lead.sourceDetail}</Row>}
-              <Row label="Zuständig">{lead.owner?.name}</Row>
-            </dl>
-          </Card>
-
-          <Card title="Rahmeninformationen">
-            <dl className="divide-y divide-zinc-100">
-              <Row label="Kerngeschäft">
-                {lead.coreBusiness.length ? lead.coreBusiness.map((c) => CORE_BUSINESS_LABELS[c]).join(", ") : null}
-              </Row>
-              <Row label="Mitarbeiter">{lead.employeeCount?.toLocaleString("de-DE")}</Row>
-              <Row label="Verw. Objekte">{lead.propertyCount?.toLocaleString("de-DE")}</Row>
-              <Row label="Einheiten">{lead.unitCount?.toLocaleString("de-DE")}</Row>
-              <Row label="Alter (geschätzt)">{lead.ageRange && AGE_LABELS[lead.ageRange]}</Row>
-              <Row label="Farbtyp (gesch.)">
-                {lead.colorType && (
-                  <span className="inline-flex items-center gap-2" title={COLOR_HINTS[lead.colorType]}>
-                    <span className={cx("h-3 w-3 rounded-full", COLOR_DOTS[lead.colorType])} />
-                    {COLOR_LABELS[lead.colorType]}
-                    <span className="text-xs text-zinc-400">{COLOR_HINTS[lead.colorType]}</span>
-                  </span>
-                )}
-              </Row>
-            </dl>
-          </Card>
+            <Card title="Details" actions={<Link href={`/leads/${lead.id}/edit`} className="text-xs text-indigo-600 hover:underline">bearbeiten</Link>}>
+              <dl className="divide-y divide-zinc-100">
+                <Row label="Adresse">
+                  {(lead.street || lead.zip || lead.city) && (
+                    <>
+                      {lead.street}
+                      {lead.street && <br />}
+                      {[lead.zip, lead.city].filter(Boolean).join(" ")}
+                    </>
+                  )}
+                </Row>
+                <Row label="Quelle">
+                  {lead.source && [SOURCE_LABELS[lead.source], lead.sourceDetail].filter(Boolean).join(" · ")}
+                </Row>
+                <Row label="Zuständig">{lead.owner?.name ?? <span className="text-zinc-400">niemand</span>}</Row>
+                <Row label="Kerngeschäft">
+                  {lead.coreBusiness.length > 0 && lead.coreBusiness.map((c) => CORE_BUSINESS_LABELS[c]).join(", ")}
+                </Row>
+                <Row label="Mitarbeiter">{lead.employeeCount?.toLocaleString("de-DE")}</Row>
+                <Row label="Verw. Objekte">{lead.propertyCount?.toLocaleString("de-DE")}</Row>
+                <Row label="Einheiten">{lead.unitCount?.toLocaleString("de-DE")}</Row>
+                <Row label="Alter (gesch.)">{lead.ageRange && AGE_LABELS[lead.ageRange]}</Row>
+                <Row label="Farbtyp">
+                  {lead.colorType && (
+                    <span className="inline-flex items-center gap-2" title={COLOR_HINTS[lead.colorType]}>
+                      <span className={cx("h-3 w-3 rounded-full", COLOR_DOTS[lead.colorType])} />
+                      {COLOR_LABELS[lead.colorType]}
+                    </span>
+                  )}
+                </Row>
+              </dl>
+              {!icpFilled && (
+                <p className="mt-2 border-t border-zinc-100 pt-2 text-xs text-zinc-400">
+                  Rahmeninfos (Kerngeschäft, Größe, Alter, Farbtyp) fehlen noch –{" "}
+                  <Link href={`/leads/${lead.id}/edit`} className="text-indigo-600 hover:underline">ergänzen</Link>
+                </p>
+              )}
+            </Card>
           </>
         }
       />

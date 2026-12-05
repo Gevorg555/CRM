@@ -4,10 +4,10 @@ import type { ContactOutcome, LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { type ReactNode, useActionState, useEffect, useState, useTransition } from "react";
 import type { ActivityFormState } from "@/app/actions/leads";
-import { OUTCOME_LABELS, OUTCOMES_NEED_DATE, entries } from "@/lib/labels";
+import { OUTCOME_GROUPS, OUTCOME_LABELS, OUTCOMES_NEED_DATE } from "@/lib/labels";
 import { quickDate } from "./datetime-input";
 import { StatusBar } from "./status-bar";
-import { Alert, Card, btn, cx, inputCls } from "./ui";
+import { Alert, Card, btn, cx, inputCls, inputInline } from "./ui";
 
 type User = { id: string; name: string };
 
@@ -119,39 +119,35 @@ function Inner({
       <input type="hidden" name="followUpDate" value={isBlacklist ? "" : iso} />
 
       {!blacklisted && (
-        <div>
-          <div className="mb-1 flex items-baseline justify-between text-xs text-zinc-500">
-            <span>Ergebnis (optional – ohne Ergebnis wird es eine Notiz)</span>
-            <span>📅 {today}</span>
-          </div>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {entries(OUTCOME_LABELS).map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={outcome === k}
-                onClick={() => pickOutcome(k)}
-                className={cx(
-                  "flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-sm",
-                  outcome === k
-                    ? k === "BLACKLIST"
-                      ? "border-red-500 bg-red-50 font-medium text-red-800"
-                      : "border-indigo-500 bg-indigo-50 font-medium text-indigo-800"
-                    : k === "BLACKLIST"
-                      ? "border-red-200 text-red-700 hover:bg-red-50"
-                      : "border-zinc-200 text-zinc-700 hover:bg-zinc-50",
-                )}
-              >
-                <span
+        <div className="space-y-1.5">
+          {OUTCOME_GROUPS.map((g) => (
+            <div key={g.label} className="flex items-start gap-1.5">
+              <span className="w-24 shrink-0 pt-1.5 text-xs text-zinc-500">{g.label}</span>
+              <div className="flex flex-wrap gap-1.5">
+              {g.items.map(({ k, short }) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={outcome === k}
+                  title={OUTCOME_LABELS[k]}
+                  onClick={() => pickOutcome(k)}
                   className={cx(
-                    "h-3.5 w-3.5 shrink-0 rounded-full border",
-                    outcome === k ? (k === "BLACKLIST" ? "border-red-600 bg-red-600" : "border-indigo-600 bg-indigo-600") : "border-zinc-400",
+                    "rounded-full border px-3 py-1 text-sm",
+                    outcome === k
+                      ? k === "BLACKLIST"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-indigo-600 bg-indigo-600 text-white"
+                      : k === "BLACKLIST"
+                        ? "border-red-200 text-red-700 hover:bg-red-50"
+                        : "border-zinc-300 text-zinc-700 hover:bg-zinc-50",
                   )}
-                />
-                {l}
-              </button>
-            ))}
-          </div>
+                >
+                  {short}
+                </button>
+              ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -181,12 +177,13 @@ function Inner({
       />
 
       {!isBlacklist && !blacklisted && (
-        <div className="rounded-md bg-zinc-50 p-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-sm">
-            <span className="mr-1 font-medium text-zinc-600">
-              ⏰ {outcome === "RUECKRUF" ? "Rückruf" : isTermin ? "Termin" : "Wiedervorlage"}
+        <div>
+          <div className="flex items-start gap-1.5 text-sm">
+            <span className="w-24 shrink-0 pt-0.5 text-xs text-zinc-500">
+              {outcome === "RUECKRUF" ? "Rückruf" : isTermin ? "Termin" : "Wiedervorlage"}
               {needsDate && <span className="text-red-600">*</span>}
             </span>
+            <div className="flex flex-wrap gap-1.5">
             {!needsDate && <Chip active={when === ""} onClick={() => setWhen("")}>keine</Chip>}
             {QUICK.map((q) => (
               <Chip key={q.key} active={when === q.key} onClick={() => setWhen(q.key)}>
@@ -194,21 +191,22 @@ function Inner({
               </Chip>
             ))}
             <Chip active={when === "custom"} onClick={() => setWhen("custom")}>Datum …</Chip>
+            </div>
           </div>
           {when && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <div className="mt-2 flex flex-wrap items-center gap-2 pl-[6.375rem] text-sm">
               {when === "custom" ? (
                 <input
                   type="datetime-local"
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
-                  className={cx(inputCls, "w-auto py-1")}
+                  className={cx(inputInline, "py-1")}
                 />
               ) : (
                 <span className="text-zinc-700">{preview}</span>
               )}
               <span className="text-zinc-500">für</span>
-              <select name="followUpAssignee" defaultValue={defaultAssignee} className={cx(inputCls, "w-auto py-1")}>
+              <select name="followUpAssignee" defaultValue={defaultAssignee} className={cx(inputInline, "py-1")}>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>
                 ))}
@@ -293,7 +291,7 @@ function Inner({
       </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
-          <Card title="Neuer Eintrag">
+          <Card title="Neuer Eintrag" actions={<span className="text-xs text-zinc-400">📅 {today}</span>}>
             {form}
           </Card>
           {history}

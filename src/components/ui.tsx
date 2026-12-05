@@ -10,6 +10,9 @@ export function cx(...c: (string | false | null | undefined)[]) {
 export const inputCls =
   "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 disabled:bg-zinc-50";
 
+/** Wie inputCls, aber nur so breit wie der Inhalt (für Felder in einer Zeile) */
+export const inputInline = inputCls.replace("w-full ", "w-auto ");
+
 export const btn = {
   primary:
     "inline-flex items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50",
@@ -22,7 +25,7 @@ export const btn = {
 
 export function StatusBadge({ status }: { status: LeadStatus }) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", STATUS_COLORS[status])}>
+    <span className={cx("inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", STATUS_COLORS[status])}>
       {STATUS_LABELS[status]}
     </span>
   );

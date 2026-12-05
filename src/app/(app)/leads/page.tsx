@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { PhoneLink } from "@/components/contact-links";
-import { ButtonLink, PageHeader, StatusBadge, btn, cx, inputCls } from "@/components/ui";
+import { ButtonLink, PageHeader, StatusBadge, btn, cx, inputCls, inputInline } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { endOfTodayBerlin, fmtDate, fmtDue, personName, startOfTodayBerlin } from "@/lib/format";
@@ -65,6 +65,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     return `/leads?${p.toString()}`;
   };
   const hasFilter = FILTER_KEYS.some((k) => sp[k]);
+  const moreFilters = ["due", "since", "contact", "cb", "source", "age", "color"].filter((k) => sp[k]).length + (sp.sort ? 1 : 0);
   const start = startOfTodayBerlin();
   const end = endOfTodayBerlin();
   const now = new Date();
@@ -84,70 +85,76 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         }
       />
 
-      <form className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-5" action="/leads">
-        <input name="q" defaultValue={sp.q} placeholder="Suche: Firma, Name, E-Mail, Telefon, Ort …" className={cx(inputCls, "col-span-2")} />
-        <select name="status" defaultValue={sp.status ?? ""} className={inputCls}>
-          <option value="">Status: alle (ohne Blacklist)</option>
-          <option value="ACTIVE">Aktive Pipeline ({ACTIVE_STAGES.reduce((n, s) => n + count(s), 0)})</option>
-          <optgroup label="Pipeline">
-            {PIPELINE_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
-          </optgroup>
-          <optgroup label="Ausgang">
-            {EXIT_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
-          </optgroup>
-        </select>
-        <select name="due" defaultValue={sp.due ?? ""} className={inputCls}>
-          <option value="">Wiedervorlage: egal</option>
-          <option value="overdue">überfällig</option>
-          <option value="today">heute fällig</option>
-          <option value="none">keine geplant</option>
-          <option value="blocked">gesperrt</option>
-        </select>
-        <select name="owner" defaultValue={sp.owner ?? ""} className={inputCls}>
-          <option value="">Zuständig: alle</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          <option value="none">— niemand —</option>
-        </select>
-        <select name="cb" defaultValue={sp.cb ?? ""} className={inputCls}>
-          <option value="">Kerngeschäft</option>
-          {entries(CORE_BUSINESS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select name="source" defaultValue={sp.source ?? ""} className={inputCls}>
-          <option value="">Quelle</option>
-          {entries(SOURCE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select name="age" defaultValue={sp.age ?? ""} className={inputCls}>
-          <option value="">Alter</option>
-          {entries(AGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select name="color" defaultValue={sp.color ?? ""} className={inputCls}>
-          <option value="">Farbtyp</option>
-          {entries(COLOR_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select name="since" defaultValue={sp.since ?? ""} className={inputCls}>
-          <option value="">Status seit: egal</option>
-          {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>seit mehr als {o.label}</option>)}
-        </select>
-        <select name="contact" defaultValue={sp.contact ?? ""} className={inputCls}>
-          <option value="">Letzter Kontakt: egal</option>
-          <option value="never">noch nie kontaktiert</option>
-          {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>vor mehr als {o.label} / nie</option>)}
-        </select>
-        <div className="flex gap-2">
-          <select name="sort" defaultValue={sort} className={inputCls} title="Sortierung">
-            <option value="updated">Zuletzt bearbeitet</option>
-            <option value="contact">Am längsten ohne Kontakt</option>
-            <option value="created">Neueste zuerst</option>
-            <option value="company">Firma A–Z</option>
+      <form className="mb-4 space-y-2" action="/leads">
+        <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+          <input name="q" defaultValue={sp.q} placeholder="Suche: Firma, Name, E-Mail, Telefon, Ort …" className={inputCls} />
+          <select name="status" defaultValue={sp.status ?? ""} className={inputInline}>
+            <option value="">Status: alle (ohne Blacklist)</option>
+            <option value="ACTIVE">Aktive Pipeline ({ACTIVE_STAGES.reduce((n, s) => n + count(s), 0)})</option>
+            <optgroup label="Pipeline">
+              {PIPELINE_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
+            </optgroup>
+            <optgroup label="Ausgang">
+              {EXIT_STAGES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]} ({count(s)})</option>)}
+            </optgroup>
+          </select>
+          <select name="owner" defaultValue={sp.owner ?? ""} className={inputInline}>
+            <option value="">Zuständig: alle</option>
+            {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            <option value="none">— niemand —</option>
           </select>
           <button className={btn.primary}>Filtern</button>
         </div>
+        <details className="group" open={moreFilters > 0}>
+          <summary className="cursor-pointer list-none text-xs text-zinc-500 hover:text-zinc-800">
+            <span className="group-open:hidden">▸ Weitere Filter{moreFilters > 0 ? ` (${moreFilters} aktiv)` : ""}</span>
+            <span className="hidden group-open:inline">▾ Weitere Filter</span>
+            {hasFilter && (
+              <Link href="/leads" className="ml-3 text-zinc-500 underline hover:text-zinc-800">zurücksetzen</Link>
+            )}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+            <select name="due" defaultValue={sp.due ?? ""} className={inputCls}>
+              <option value="">Wiedervorlage: egal</option>
+              <option value="overdue">überfällig</option>
+              <option value="today">heute fällig</option>
+              <option value="none">keine geplant</option>
+              <option value="blocked">gesperrt</option>
+            </select>
+            <select name="since" defaultValue={sp.since ?? ""} className={inputCls}>
+              <option value="">Status seit: egal</option>
+              {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>seit mehr als {o.label}</option>)}
+            </select>
+            <select name="contact" defaultValue={sp.contact ?? ""} className={inputCls}>
+              <option value="">Letzter Kontakt: egal</option>
+              <option value="never">noch nie kontaktiert</option>
+              {AGE_FILTER_OPTIONS.map((o) => <option key={o.days} value={o.days}>vor mehr als {o.label} / nie</option>)}
+            </select>
+            <select name="sort" defaultValue={sort} className={inputCls} title="Sortierung">
+              <option value="updated">Sortierung: zuletzt bearbeitet</option>
+              <option value="contact">Am längsten ohne Kontakt</option>
+              <option value="created">Neueste zuerst</option>
+              <option value="company">Firma A–Z</option>
+            </select>
+            <select name="cb" defaultValue={sp.cb ?? ""} className={inputCls}>
+              <option value="">Kerngeschäft: alle</option>
+              {entries(CORE_BUSINESS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select name="source" defaultValue={sp.source ?? ""} className={inputCls}>
+              <option value="">Quelle: alle</option>
+              {entries(SOURCE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select name="age" defaultValue={sp.age ?? ""} className={inputCls}>
+              <option value="">Alter: alle</option>
+              {entries(AGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select name="color" defaultValue={sp.color ?? ""} className={inputCls}>
+              <option value="">Farbtyp: alle</option>
+              {entries(COLOR_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+        </details>
       </form>
-      {hasFilter && (
-        <div className="-mt-2 mb-3 text-right">
-          <Link href="/leads" className="text-xs text-zinc-500 hover:underline">Filter zurücksetzen</Link>
-        </div>
-      )}
 
       <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white shadow-sm">
         <table className="w-full text-left text-sm">
@@ -158,7 +165,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <th className="px-4 py-2.5 font-medium">Telefon</th>
               <th className="px-4 py-2.5 font-medium">Status</th>
               <th className="px-4 py-2.5 font-medium">Nächste Wiedervorlage</th>
-              <th className="px-4 py-2.5 font-medium">Ort</th>
               <th className="px-4 py-2.5 font-medium">Zuständig</th>
               <th className="px-4 py-2.5 font-medium">Letzter Kontakt</th>
             </tr>
@@ -180,6 +186,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                         🔒 bis {fmtDate(l.blockedUntil!)}
                       </span>
                     )}
+                    {l.city && <div className="text-xs font-normal text-zinc-400">{l.city}</div>}
                   </td>
                   <td className="px-4 py-2.5">
                     <span className="inline-flex items-center gap-1.5">
@@ -205,7 +212,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                       <span className="text-zinc-300">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5">{l.city ?? "—"}</td>
                   <td className="px-4 py-2.5 text-zinc-600">{l.owner?.name ?? "—"}</td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-zinc-500">{l.lastContactAt ? fmtDate(l.lastContactAt) : "nie"}</td>
                 </tr>
@@ -213,7 +219,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             })}
             {leads.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-zinc-500">
+                <td colSpan={7} className="px-4 py-10 text-center text-zinc-500">
                   Keine Leads gefunden. <Link href="/leads/new" className="text-indigo-600 hover:underline">Lead anlegen</Link> oder{" "}
                   <Link href="/import" className="text-indigo-600 hover:underline">CSV importieren</Link>.
                 </td>

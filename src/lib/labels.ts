@@ -154,6 +154,31 @@ export const OUTCOME_LABELS: Record<ContactOutcome, string> = {
   BLACKLIST: "Blacklist (nicht mehr kontaktieren)",
 };
 
+/** Kurze Beschriftungen für die Chips im Eintrag-Formular, in zwei Gruppen */
+export const OUTCOME_GROUPS: { label: string; items: { k: ContactOutcome; short: string }[] }[] = [
+  {
+    label: "Erreicht?",
+    items: [
+      { k: "NICHT_ERREICHT", short: "Nicht erreicht" },
+      { k: "VORZIMMER", short: "Vorzimmer" },
+      { k: "ENTSCHEIDER_NICHT_VOR_ORT", short: "Entscheider nicht da" },
+      { k: "ERREICHT", short: "Erreicht" },
+      { k: "ENTSCHEIDER_ERREICHT", short: "Entscheider erreicht" },
+    ],
+  },
+  {
+    label: "Ergebnis",
+    items: [
+      { k: "RUECKRUF", short: "Rückruf" },
+      { k: "KEIN_INTERESSE", short: "Kein Interesse" },
+      { k: "TERMIN_SETTING", short: "QC vereinbart" },
+      { k: "TERMIN_CLOSING", short: "SC vereinbart" },
+      { k: "EMAIL_GESENDET", short: "E-Mail geschickt" },
+      { k: "BLACKLIST", short: "Blacklist" },
+    ],
+  },
+];
+
 /** Ergebnisse, bei denen eine Wiedervorlage / ein Termin Pflicht ist */
 export const OUTCOMES_NEED_DATE: ContactOutcome[] = ["RUECKRUF", "TERMIN_SETTING", "TERMIN_CLOSING"];
 
