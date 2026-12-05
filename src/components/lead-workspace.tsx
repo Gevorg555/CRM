@@ -33,6 +33,9 @@ export function LeadWorkspace(props: {
   defaultAssignee: string;
   dueTasks: DueTask[];
   blockMenu?: ReactNode;
+  header: ReactNode;
+  actions: ReactNode;
+  banners?: ReactNode;
   history: ReactNode;
   aside: ReactNode;
 }) {
@@ -50,6 +53,9 @@ function Inner({
   defaultAssignee,
   dueTasks,
   blockMenu,
+  header,
+  actions,
+  banners,
   history,
   aside,
 }: Omit<Parameters<typeof LeadWorkspace>[0], "action"> & {
@@ -91,6 +97,7 @@ function Inner({
 
   const form = (
     <form
+      id="entry-form"
       onSubmit={(e) => {
         e.preventDefault();
         if (!outcome && !note.trim() && !draft) {
@@ -211,46 +218,68 @@ function Inner({
         </div>
       )}
 
-      {dueTasks.length > 0 && !isBlacklist && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-sm">
-          <div className="mb-1 text-xs font-medium text-emerald-800">Fällige Aufgaben zu diesem Lead</div>
-          {dueTasks.map((t) => (
-            <label key={t.id} className="flex items-center gap-2 py-0.5">
-              <input
-                type="checkbox"
-                name="completeTask"
-                value={t.id}
-                checked={complete.includes(t.id)}
-                onChange={(e) => setComplete((c) => (e.target.checked ? [...c, t.id] : c.filter((x) => x !== t.id)))}
-                className="accent-emerald-600"
-              />
-              <span>{t.title}</span>
-              <span className="text-xs text-zinc-500">
-                {t.due} · {t.assignee}
-              </span>
-            </label>
-          ))}
-          <div className="mt-1 text-xs text-zinc-500">Angehakte Aufgaben werden beim Speichern erledigt.</div>
-        </div>
-      )}
-
-      {(clientError || state?.error) && <Alert kind="error">{clientError || state?.error}</Alert>}
-      <div className="flex justify-end">
-        <button type="submit" className={isBlacklist ? btn.danger : btn.primary} disabled={pending}>
-          {pending
-            ? "Speichern …"
-            : isBlacklist
-              ? "Auf Blacklist setzen"
-              : complete.length && dueTasks.length
-                ? "Speichern & Aufgabe erledigt"
-                : "Speichern"}
-        </button>
-      </div>
     </form>
   );
 
+  const saveLabel = pending
+    ? "Speichern …"
+    : isBlacklist
+      ? "Auf Blacklist setzen"
+      : complete.length && dueTasks.length
+        ? "Speichern & Aufgabe erledigt"
+        : "Speichern";
+
   return (
     <>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+        {header}
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {actions}
+            <button type="submit" form="entry-form" className={isBlacklist ? btn.danger : btn.primary} disabled={pending}>
+              {saveLabel}
+            </button>
+          </div>
+          {dueTasks.length > 0 && !isBlacklist && (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-sm">
+              {dueTasks.map((t) => (
+                <label key={t.id} className="flex items-center gap-2 py-0.5">
+                  <input
+                    type="checkbox"
+                    form="entry-form"
+                    name="completeTask"
+                    value={t.id}
+                    checked={complete.includes(t.id)}
+                    onChange={(e) => setComplete((c) => (e.target.checked ? [...c, t.id] : c.filter((x) => x !== t.id)))}
+                    className="accent-emerald-600"
+                  />
+                  <span>{t.title} erledigen</span>
+                  <span className="text-xs text-zinc-500">
+                    {t.due}
+                    {!t.mine && ` · ${t.assignee}`}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {(clientError || state?.error) && <Alert kind="error">{clientError || state?.error}</Alert>}
+          {state?.ok && (
+            <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-emerald-700">
+              <span>
+                ✓ Gespeichert{state.completed ? ` · ${state.completed === 1 ? "Aufgabe" : `${state.completed} Aufgaben`} erledigt` : ""}
+                {state.completed && !state.nextLeadId ? " · keine weiteren fälligen Aufgaben 🎉" : ""}
+              </span>
+              {state.nextLeadId && (
+                <Link href={`/leads/${state.nextLeadId}`} className={btn.primary}>
+                  Nächster Lead →
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {banners}
+
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-sm">
         <StatusBar
           status={status}
@@ -265,19 +294,6 @@ function Inner({
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
           <Card title="Neuer Eintrag">
-            {state?.ok && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                <span>
-                  ✓ Gespeichert{state.completed ? ` · ${state.completed === 1 ? "Aufgabe" : `${state.completed} Aufgaben`} erledigt` : ""}
-                  {state.completed && !state.nextLeadId ? " · keine weiteren fälligen Aufgaben 🎉" : ""}
-                </span>
-                {state.nextLeadId && (
-                  <Link href={`/leads/${state.nextLeadId}`} className={btn.primary}>
-                    Nächster Lead →
-                  </Link>
-                )}
-              </div>
-            )}
             {form}
           </Card>
           {history}

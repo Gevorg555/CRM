@@ -22,7 +22,7 @@ function zodErrors(issues: { path: PropertyKey[]; message: string }[]) {
 }
 
 export async function createLead(_: LeadFormState, fd: FormData): Promise<LeadFormState> {
-  const user = await requireUser();
+  await requireUser();
   const parsed = leadFromFormData(fd);
   if (!parsed.success) return zodErrors(parsed.error.issues);
 
@@ -32,7 +32,7 @@ export async function createLead(_: LeadFormState, fd: FormData): Promise<LeadFo
   if (fd.get("ignoreDuplicates") !== "1" && duplicates.length > 0) return { duplicates };
 
   const lead = await prisma.lead.create({
-    data: { ...withNormalized(parsed.data), ownerId: parsed.data.ownerId ?? user.id },
+    data: { ...withNormalized(parsed.data), ownerId: parsed.data.ownerId ?? null },
   });
   revalidatePath("/leads");
   redirect(`/leads/${lead.id}`);

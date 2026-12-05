@@ -1,3 +1,4 @@
+import type { LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { deleteList } from "@/app/actions/lists";
 import { DistributeForm } from "@/components/distribute-form";
@@ -20,6 +21,8 @@ import { DISTRIBUTE_ORDER, FILTER_KEYS, distributableWhere } from "@/lib/lead-fi
 export const dynamic = "force-dynamic";
 
 type SP = Record<string, string | undefined>;
+const PREVIEW_MAX = 500;
+const PREVIEW_FIRST = 8;
 
 export default async function DistributePage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin();
@@ -32,7 +35,7 @@ export default async function DistributePage({ searchParams }: { searchParams: P
     prisma.lead.findMany({
       where,
       orderBy: DISTRIBUTE_ORDER,
-      take: 8,
+      take: PREVIEW_MAX,
       select: { id: true, company: true, firstName: true, lastName: true, city: true, status: true, lastContactAt: true },
     }),
     prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -98,7 +101,7 @@ export default async function DistributePage({ searchParams }: { searchParams: P
             </label>
           </form>
 
-          <div className="mt-4 flex flex-wrap items-baseline gap-x-3 border-t border-zinc-100 pt-4">
+          <div className="mt-4 mb-2 flex flex-wrap items-baseline gap-x-3 border-t border-zinc-100 pt-4">
             <span className="text-3xl font-semibold">{count}</span>
             <span className="text-sm text-zinc-600">Leads passen</span>
             <span className="text-xs text-zinc-400">
@@ -106,19 +109,23 @@ export default async function DistributePage({ searchParams }: { searchParams: P
             </span>
           </div>
           {sample.length > 0 && (
-            <ul className="mt-3 divide-y divide-zinc-100 text-sm">
-              {sample.map((l) => (
-                <li key={l.id} className="flex items-center gap-3 py-1.5">
-                  <Link href={`/leads/${l.id}`} className="min-w-0 flex-1 truncate text-indigo-700 hover:underline">{leadName(l)}</Link>
-                  <span className="text-xs text-zinc-500">{l.city}</span>
-                  <StatusBadge status={l.status} />
-                  <span className="w-28 text-right text-xs text-zinc-400">
-                    {l.lastContactAt ? `Kontakt ${fmtDate(l.lastContactAt)}` : "nie kontaktiert"}
-                  </span>
-                </li>
-              ))}
-              {count > sample.length && <li className="py-1.5 text-xs text-zinc-400">… und {count - sample.length} weitere</li>}
-            </ul>
+            <>
+              <LeadRows leads={sample.slice(0, PREVIEW_FIRST)} />
+              {sample.length > PREVIEW_FIRST && (
+                <details className="group">
+                  <summary className="cursor-pointer list-none py-1.5 text-xs font-medium text-indigo-600 hover:underline">
+                    <span className="group-open:hidden">… und {count - PREVIEW_FIRST} weitere anzeigen</span>
+                    <span className="hidden group-open:inline">weniger anzeigen</span>
+                  </summary>
+                  <LeadRows leads={sample.slice(PREVIEW_FIRST)} />
+                  {count > sample.length && (
+                    <p className="py-1.5 text-xs text-zinc-400">
+                      Angezeigt werden die ersten {sample.length}. Verteilt werden alle {count}.
+                    </p>
+                  )}
+                </details>
+              )}
+            </>
           )}
         </Card>
 
@@ -182,5 +189,32 @@ export default async function DistributePage({ searchParams }: { searchParams: P
         </Card>
       </div>
     </>
+  );
+}
+
+type PreviewLead = {
+  id: string;
+  company: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  city: string | null;
+  status: LeadStatus;
+  lastContactAt: Date | null;
+};
+
+function LeadRows({ leads }: { leads: PreviewLead[] }) {
+  return (
+    <ul className="divide-y divide-zinc-100 text-sm">
+      {leads.map((l) => (
+        <li key={l.id} className="flex items-center gap-3 py-1.5">
+          <Link href={`/leads/${l.id}`} className="min-w-0 flex-1 truncate text-indigo-700 hover:underline">{leadName(l)}</Link>
+          <span className="text-xs text-zinc-500">{l.city}</span>
+          <StatusBadge status={l.status} />
+          <span className="w-28 text-right text-xs text-zinc-400">
+            {l.lastContactAt ? `Kontakt ${fmtDate(l.lastContactAt)}` : "nie kontaktiert"}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

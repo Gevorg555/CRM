@@ -122,7 +122,7 @@ export async function runImport(rows: ImportRow[], decisions: ImportDecision[]) 
     }
     if (d === "create") {
       const id = randomUUID();
-      leadsToCreate.push({ id, ...result.data, ...normalizedKeys(result.data), ownerId: user.id });
+      leadsToCreate.push({ id, ...result.data, ...normalizedKeys(result.data), ownerId: null }); // Zuständigkeit erst durch Verteilen
       if (note) notes.push({ leadId: id, note });
     } else {
       merges.push({ id: d.merge, data: result.data, note });

@@ -24,11 +24,11 @@ type Props = {
   action: (state: LeadFormState, fd: FormData) => Promise<LeadFormState>;
   lead?: Lead;
   users: { id: string; name: string }[];
-  currentUserId: string;
+  currentUserId?: string;
   cancelHref: string;
 };
 
-export function LeadForm({ action, lead, users, currentUserId, cancelHref }: Props) {
+export function LeadForm({ action, lead, users, cancelHref }: Props) {
   const [state, formAction] = useActionState(action, undefined);
   const [pending, startTransition] = useTransition();
   const [source, setSource] = useState<string>(lead?.source ?? "");
@@ -149,7 +149,7 @@ export function LeadForm({ action, lead, users, currentUserId, cancelHref }: Pro
             </select>
           </Field>
           <Field label="Zuständig">
-            <select name="ownerId" defaultValue={lead ? (lead.ownerId ?? "") : currentUserId} className={inputCls}>
+            <select name="ownerId" defaultValue={lead?.ownerId ?? ""} className={inputCls}>
               <option value="">— niemand —</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>

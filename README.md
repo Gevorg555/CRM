@@ -24,6 +24,7 @@ Web-App für das Team, um Leads zu verwalten. Sie ist gebaut mit **Next.js**, **
   - *Blacklist* setzt den Lead sofort auf die Blacklist
   - *Kein Interesse* bietet an, den Lead auf **Verloren** zu setzen
   - Wiedervorlage direkt im Eintrag: Morgen / 3 Tage / 1 Woche / 2 Wochen / 1 Monat / Datum, für wen. Bei *Rückruf* und *Termin* Pflicht
+- **Zuständigkeit**: Importierte und neu angelegte Leads haben zunächst keinen Zuständigen. Zuständig wird man durch das Verteilen (oder manuell über „Bearbeiten“).
 - **Leads verteilen** (nur Admin, Menü „Leads verteilen“): filtern (Status, *Status seit*, *letzter Kontakt*, Zuständig, Kerngeschäft, Quelle, Ort …), Liste benennen, Personen wählen → die Leads werden gleichmäßig als Aufgaben verteilt (optional wird die Person auch *Zuständig*). Blacklist, gesperrte Leads und Leads aus offenen Listen sind ausgeschlossen. Fortschritt je Liste und Person.
 - **Aufgaben abarbeiten**: „▶ Abarbeiten“ öffnet den ersten fälligen Lead. Fällige Aufgaben werden beim Speichern des Eintrags mit erledigt („Speichern & Aufgabe erledigt“), danach geht es mit „Nächster Lead →“ weiter.
 - **Wiedervorlagen** mit Fälligkeitsdatum. Die Übersicht zeigt „Heute fällig / Überfällig“.

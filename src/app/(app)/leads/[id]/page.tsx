@@ -67,7 +67,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <Link href="/leads" className="text-zinc-500 hover:text-zinc-800">← Alle Leads</Link>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+      <LeadWorkspace
+        header={
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{leadName(lead)}</h1>
           <p className="mt-1 text-sm text-zinc-500">
@@ -89,7 +90,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        }
+        actions={
+          <>
           <ButtonLink href={`/leads/${lead.id}/edit`} variant="secondary">Bearbeiten</ButtonLink>
           <form action={deleteLead}>
             <input type="hidden" name="id" value={lead.id} />
@@ -97,9 +100,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               Löschen
             </ConfirmSubmit>
           </form>
-        </div>
-      </div>
-
+          </>
+        }
+        banners={
+          <>
       {contact.kind === "blacklist" && (
         <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
           ⛔ <b>Blacklist:</b> Dieser Kontakt möchte nicht mehr kontaktiert werden. Keine Anrufe, keine E-Mails.
@@ -114,8 +118,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </form>
         </div>
       )}
-
-      <LeadWorkspace
+          </>
+        }
         action={addActivity.bind(null, lead.id)}
         status={lead.status}
         blacklisted={contact.kind === "blacklist"}
