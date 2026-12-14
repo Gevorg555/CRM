@@ -17,17 +17,27 @@ const include = {
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
   const user = await requireUser();
   const { who } = await searchParams;
+  const users = await prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } });
+  // Wessen Aufgaben: meine (Standard), eine bestimmte Person oder das ganze Team
   const all = who === "all";
-  const base: Prisma.TaskWhereInput = all ? {} : { assigneeId: user.id };
+  const person = all ? null : (users.find((u) => u.id === who && u.id !== user.id) ?? null);
+  const shownId = all ? null : (person?.id ?? user.id);
+  const base: Prisma.TaskWhereInput = shownId ? { assigneeId: shownId } : {};
   const start = startOfTodayBerlin();
   const end = endOfTodayBerlin();
+  const firstName = (name: string) => name.split(" ")[0] || name;
+  const tabs = [
+    { v: "", label: "Meine" },
+    ...users.filter((u) => u.id !== user.id).map((u) => ({ v: u.id, label: firstName(u.name) })),
+    { v: "all", label: "Ganzes Team" },
+  ];
+  const activeTab = all ? "all" : (person?.id ?? "");
 
-  const [overdue, today, upcoming, done, users, firstDue] = await Promise.all([
+  const [overdue, today, upcoming, done, firstDue] = await Promise.all([
     prisma.task.findMany({ where: { ...base, done: false, dueDate: { lt: start } }, orderBy: { dueDate: "asc" }, include }),
     prisma.task.findMany({ where: { ...base, done: false, dueDate: { gte: start, lte: end } }, orderBy: { dueDate: "asc" }, include }),
     prisma.task.findMany({ where: { ...base, done: false, dueDate: { gt: end } }, orderBy: { dueDate: "asc" }, include, take: 200 }),
     prisma.task.findMany({ where: { ...base, done: true }, orderBy: { completedAt: "desc" }, include, take: 20 }),
-    prisma.user.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     // Einstieg zum Abarbeiten: älteste fällige eigene Aufgabe mit Lead
     prisma.task.findFirst({
       where: { assigneeId: user.id, done: false, dueDate: { lte: end }, leadId: { not: null } },
@@ -45,8 +55,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title="Aufgaben"
-        subtitle="Verteilte Leads und Wiedervorlagen"
+        title={person ? `Aufgaben von ${firstName(person.name)}` : "Aufgaben"}
+        subtitle={
+          <>
+            Verteilte Leads und Wiedervorlagen ·{" "}
+            <Link href={shownId ? `/auswertung?u=${shownId}` : "/auswertung"} className="text-indigo-600 hover:underline">
+              {person ? `Performance von ${firstName(person.name)}` : all ? "Performance des Teams" : "Meine Performance"} →
+            </Link>
+          </>
+        }
         actions={
           <div className="flex items-center gap-2">
           {firstDue?.leadId && (
@@ -55,13 +72,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             </Link>
           )}
           <div className="flex rounded-md border border-zinc-300 bg-white p-0.5 text-sm">
-            {[["", "Meine"], ["all", "Ganzes Team"]].map(([v, l]) => (
+            {tabs.map(({ v, label }) => (
               <Link
                 key={v}
                 href={v ? `/tasks?who=${v}` : "/tasks"}
-                className={cx("rounded px-3 py-1.5", (all ? "all" : "") === v ? "bg-indigo-600 text-white" : "text-zinc-600")}
+                className={cx("rounded px-3 py-1.5", activeTab === v ? "bg-indigo-600 text-white" : "text-zinc-600")}
               >
-                {l}
+                {label}
               </Link>
             ))}
           </div>
