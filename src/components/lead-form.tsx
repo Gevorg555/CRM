@@ -2,7 +2,7 @@
 
 import type { Lead } from "@prisma/client";
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import type { LeadFormState } from "@/app/actions/leads";
 import type { LeadSource } from "@prisma/client";
 import {
@@ -33,6 +33,21 @@ export function LeadForm({ action, lead, users, cancelHref }: Props) {
   const [pending, startTransition] = useTransition();
   const [source, setSource] = useState<string>(lead?.source ?? "");
   const fe = state?.fieldErrors ?? {};
+  const hasContact2 = !!(
+    lead?.contact2FirstName ||
+    lead?.contact2LastName ||
+    lead?.contact2Position ||
+    lead?.contact2Phone ||
+    lead?.contact2Email
+  );
+  const [showContact2, setShowContact2] = useState(hasContact2);
+  const contact2Ref = useRef<HTMLDivElement>(null);
+
+  // Felder leeren statt entfernen, damit beim Speichern auch wirklich gelöscht wird
+  function removeContact2() {
+    contact2Ref.current?.querySelectorAll("input").forEach((i) => (i.value = ""));
+    setShowContact2(false);
+  }
 
   // Eigener Submit-Handler, damit das Formular bei Warnungen nicht geleert wird
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -119,6 +134,39 @@ export function LeadForm({ action, lead, users, cancelHref }: Props) {
             <Field label="Ort" className="col-span-2">
               <input name="city" defaultValue={v("city")} className={inputCls} />
             </Field>
+          </div>
+        </div>
+
+        <div className="mt-5 border-t border-zinc-100 pt-4">
+          {!showContact2 && (
+            <button type="button" onClick={() => setShowContact2(true)} className="text-sm font-medium text-indigo-600 hover:underline">
+              + Zweiten Geschäftsführer / Ansprechpartner hinzufügen
+            </button>
+          )}
+          <div ref={contact2Ref} className={showContact2 ? "" : "hidden"}>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold text-zinc-700">2. Geschäftsführer / Ansprechpartner</span>
+              <button type="button" onClick={removeContact2} className="text-xs text-zinc-500 hover:text-red-600">
+                entfernen
+              </button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="Vorname">
+                <input name="contact2FirstName" defaultValue={v("contact2FirstName")} className={inputCls} />
+              </Field>
+              <Field label="Nachname">
+                <input name="contact2LastName" defaultValue={v("contact2LastName")} className={inputCls} />
+              </Field>
+              <Field label="Position">
+                <input name="contact2Position" defaultValue={v("contact2Position")} placeholder="z. B. Geschäftsführer" className={inputCls} />
+              </Field>
+              <Field label="Telefon (Durchwahl)">
+                <input name="contact2Phone" type="tel" defaultValue={v("contact2Phone")} className={inputCls} />
+              </Field>
+              <Field label="E-Mail" error={fe.contact2Email}>
+                <input name="contact2Email" type="email" defaultValue={v("contact2Email")} className={inputCls} />
+              </Field>
+            </div>
           </div>
         </div>
       </Card>

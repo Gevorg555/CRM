@@ -28,13 +28,20 @@ const optEnum = <T extends Record<string, string>>(e: T) =>
     .nullable()
     .optional();
 
+const optEmail = optStr.refine((v) => !v || z.string().email().safeParse(v).success, "Ungültige E-Mail-Adresse");
+
 const leadObject = z.object({
     company: optStr,
     firstName: optStr,
     lastName: optStr,
     position: optStr,
     phone: optStr,
-    email: optStr.refine((v) => !v || z.string().email().safeParse(v).success, "Ungültige E-Mail-Adresse"),
+    email: optEmail,
+    contact2FirstName: optStr,
+    contact2LastName: optStr,
+    contact2Position: optStr,
+    contact2Phone: optStr,
+    contact2Email: optEmail,
     website: optStr,
     street: optStr,
     zip: optStr,

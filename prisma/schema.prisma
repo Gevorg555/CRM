@@ -160,6 +160,12 @@ model Lead {
   position          String?
   phone             String?
   email             String?
+  // Zweiter Ansprechpartner (z. B. zweiter Geschäftsführer)
+  contact2FirstName String?
+  contact2LastName  String?
+  contact2Position  String?
+  contact2Phone     String?
+  contact2Email     String?
   website           String?
   street            String?
   zip               String?

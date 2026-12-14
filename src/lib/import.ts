@@ -74,6 +74,7 @@ function splitName(full?: string) {
 /** Wandelt eine CSV-Zeile in validierte Lead-Daten um. */
 export function parseImportRow(row: ImportRow) {
   const fromFull = splitName(row.fullName);
+  const contact2 = splitName(row.contact2Name);
   const source = mapSource(row.source) || (row.sourceDetail?.trim() ? "SONSTIGES" : "");
   const result = leadSchema.safeParse({
     company: row.company ?? "",
@@ -82,6 +83,11 @@ export function parseImportRow(row: ImportRow) {
     position: row.position ?? "",
     phone: row.phone ?? "",
     email: row.email ?? "",
+    contact2FirstName: contact2.firstName,
+    contact2LastName: contact2.lastName,
+    contact2Position: row.contact2Position ?? "",
+    contact2Phone: row.contact2Phone ?? "",
+    contact2Email: row.contact2Email ?? "",
     website: row.website ?? "",
     street: row.street ?? "",
     zip: row.zip ?? "",

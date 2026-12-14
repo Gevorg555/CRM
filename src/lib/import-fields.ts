@@ -13,6 +13,13 @@ export const IMPORT_FIELDS = {
   street: { label: "Straße", hints: ["straße", "strasse", "adresse", "anschrift", "street"] },
   zip: { label: "PLZ", hints: ["plz", "postleitzahl", "zip"] },
   city: { label: "Ort", hints: ["ort", "stadt", "city", "wohnort"] },
+  contact2Name: {
+    label: "2. Ansprechpartner – Name (z. B. 2. GF)",
+    hints: ["2 ansprechpartner", "ansprechpartner 2", "2 geschäftsführer", "geschäftsführer 2", "zweiter geschäftsführer", "gf 2", "2 gf"],
+  },
+  contact2Position: { label: "2. Ansprechpartner – Position", hints: ["2 position", "position 2"] },
+  contact2Phone: { label: "2. Ansprechpartner – Telefon", hints: ["2 telefon", "telefon 2"] },
+  contact2Email: { label: "2. Ansprechpartner – E-Mail", hints: ["2 e mail", "e mail 2", "2 email", "email 2"] },
   source: { label: "Quelle", hints: ["quelle", "source", "herkunft", "kanal"] },
   sourceDetail: {
     label: "Quelle Details (Empfohlen von / Messe / woher)",

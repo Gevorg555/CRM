@@ -93,6 +93,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const icpFilled =
     lead.coreBusiness.length > 0 || lead.employeeCount != null || lead.propertyCount != null || lead.unitCount != null || !!lead.ageRange || !!lead.colorType;
   const website = lead.website && (lead.website.startsWith("http") ? lead.website : `https://${lead.website}`);
+  const withPosition = (name: string, position: string | null) => (name ? `${name}${position ? `, ${position}` : ""}` : null);
+  const contact2Name = personName({ firstName: lead.contact2FirstName, lastName: lead.contact2LastName });
+  const people = [
+    lead.company ? withPosition(personName(lead), lead.position) : null,
+    withPosition(contact2Name, lead.contact2Position),
+  ].filter(Boolean);
+  const canContact = contact.kind === "ok";
 
   return (
     <>
@@ -105,9 +112,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{leadName(lead)}</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            {lead.company && personName(lead) && (
-              <span className="text-zinc-700">{`${personName(lead)}${lead.position ? `, ${lead.position}` : ""}`} · </span>
-            )}
+            {people.length > 0 && <span className="text-zinc-700">{people.join(" · ")} · </span>}
             {contactAttempts} Kontaktversuch{contactAttempts === 1 ? "" : "e"} · angelegt {fmtDate(lead.createdAt)}
           </p>
           {/* Schnellaktionen – gesperrt bei Blacklist/Sperre */}
@@ -273,6 +278,31 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
             <Card title="Details" actions={<Link href={`/leads/${lead.id}/edit`} className="text-xs text-indigo-600 hover:underline">bearbeiten</Link>}>
               <dl className="divide-y divide-zinc-100">
+                <Row label="2. Kontakt">
+                  {(contact2Name || lead.contact2Position || lead.contact2Phone || lead.contact2Email) && (
+                    <>
+                      {[contact2Name, lead.contact2Position].filter(Boolean).join(", ")}
+                      {lead.contact2Phone && (
+                        <div>
+                          {canContact ? (
+                            <a href={phoneHref(lead.contact2Phone)} className="text-indigo-600 hover:underline">📞 {lead.contact2Phone}</a>
+                          ) : (
+                            <span className="text-zinc-400">📞 {lead.contact2Phone}</span>
+                          )}
+                        </div>
+                      )}
+                      {lead.contact2Email && (
+                        <div>
+                          {canContact ? (
+                            <a href={`mailto:${lead.contact2Email}`} className="break-all text-indigo-600 hover:underline">✉️ {lead.contact2Email}</a>
+                          ) : (
+                            <span className="text-zinc-400">✉️ {lead.contact2Email}</span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </Row>
                 <Row label="Adresse">
                   {(lead.street || lead.zip || lead.city) && (
                     <>
