@@ -125,7 +125,7 @@ export async function unblockLead(fd: FormData) {
 }
 
 export type ActivityFormState =
-  | { error?: string; ok?: number; completed?: number; nextLeadId?: string | null }
+  | { error?: string; ok?: number; completed?: number; nextLeadId?: string | null; call?: boolean }
   | undefined;
 
 /** Parst "YYYY-MM-DD" bzw. "YYYY-MM-DDTHH:mm" bzw. ISO. */
@@ -150,8 +150,11 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
   const outcome = isOutcome(rawOutcome) && !REACH_VALUES.includes(rawOutcome as ContactOutcome) ? (rawOutcome as ContactOutcome) : null;
   // Ein vereinbarter Termin setzt voraus, dass der Entscheider erreicht wurde
   if (!reach && (outcome === "TERMIN_SETTING" || outcome === "TERMIN_CLOSING")) reach = "ENTSCHEIDER_ERREICHT";
-  // Anruf = "Erreicht?" gewählt oder ein Anruf-Ergebnis; nur "E-Mail geschickt" = E-Mail; sonst Notiz
-  const type: ActivityType = reach || (outcome && outcome !== "EMAIL_GESENDET") ? "KONTAKTIERT" : outcome ? "EMAIL" : "NOTIZ";
+  // Anruf = "Erreicht?" gewählt oder ein Anruf-Ergebnis – zählt aber nur, wenn vorher auf 📞 geklickt wurde
+  // (sonst Nachtrag: Notiz mit Ergebnis, ohne Wirkung auf die Auswertung); nur "E-Mail geschickt" = E-Mail
+  const isCall = !!(reach || (outcome && outcome !== "EMAIL_GESENDET"));
+  const called = fd.get("called") === "1";
+  const type: ActivityType = isCall ? (called ? "KONTAKTIERT" : "NOTIZ") : outcome ? "EMAIL" : "NOTIZ";
   const contacted = !!(reach || outcome);
   const note = String(fd.get("note") ?? "").trim() || null;
   const rawStatus = String(fd.get("newStatus") ?? "");
@@ -239,7 +242,7 @@ export async function addActivity(leadId: string, _: ActivityFormState, fd: Form
   }
 
   revalidatePath("/", "layout");
-  return { ok: Date.now(), completed: completeIds.length, nextLeadId };
+  return { ok: Date.now(), completed: completeIds.length, nextLeadId, call: type === "KONTAKTIERT" };
 }
 
 export async function deleteActivity(fd: FormData) {

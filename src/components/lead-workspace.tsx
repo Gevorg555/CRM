@@ -4,6 +4,7 @@ import type { ContactOutcome, LeadStatus } from "@prisma/client";
 import Link from "next/link";
 import { type ReactNode, useActionState, useEffect, useState, useTransition } from "react";
 import type { ActivityFormState } from "@/app/actions/leads";
+import { CALL_EVENT, clearCall, hasRecentCall } from "@/lib/call-flag";
 import { OUTCOME_GROUPS, OUTCOME_LABELS, OUTCOMES_NEED_DATE, REACH_VALUES } from "@/lib/labels";
 import { quickDate } from "./datetime-input";
 import { StatusBar } from "./status-bar";
@@ -27,6 +28,7 @@ export type DueTask = { id: string; title: string; due: string; assignee: string
  */
 export function LeadWorkspace(props: {
   action: (s: ActivityFormState, fd: FormData) => Promise<ActivityFormState>;
+  leadId: string;
   status: LeadStatus;
   blacklisted?: boolean;
   users: User[];
@@ -49,6 +51,7 @@ export function LeadWorkspace(props: {
 function Inner({
   state,
   formAction,
+  leadId,
   status,
   blacklisted,
   users,
@@ -74,6 +77,17 @@ function Inner({
   const [draft, setDraft] = useState<LeadStatus | null>(null);
   const [note, setNote] = useState("");
   const [complete, setComplete] = useState<string[]>(dueTasks.filter((t) => t.mine).map((t) => t.id));
+  // Zählt nur als Anruf, wenn vorher auf 📞 geklickt wurde (oder bewusst angehakt)
+  const [called, setCalled] = useState(false);
+  useEffect(() => {
+    if (state?.call) clearCall(leadId); // Anruf ist verbucht – der nächste Eintrag braucht einen neuen Klick
+    setCalled(hasRecentCall(leadId));
+    const onCall = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === leadId) setCalled(true);
+    };
+    window.addEventListener(CALL_EVENT, onCall);
+    return () => window.removeEventListener(CALL_EVENT, onCall);
+  }, [leadId, state?.call]);
   useUnsavedWarning(!!(draft || reach || outcome || note.trim() || when));
 
   const isBlacklist = outcome === "BLACKLIST" || draft === "BLACKLIST";
@@ -163,6 +177,24 @@ function Inner({
               </div>
             </div>
           ))}
+          <label className="flex items-center gap-1.5 pt-1 text-sm">
+            <span className="w-24 shrink-0 text-xs text-zinc-500">Anruf</span>
+            <input
+              type="checkbox"
+              name="called"
+              value="1"
+              checked={called}
+              onChange={(e) => setCalled(e.target.checked)}
+              className="accent-indigo-600"
+            />
+            {called ? (
+              <span className="text-zinc-800">📞 Angerufen – zählt in der Auswertung</span>
+            ) : (
+              <span className="text-zinc-500">
+                Nachtrag – zählt nicht als Anruf <span className="text-xs text-zinc-400">(Klick auf 📞 hakt das automatisch an)</span>
+              </span>
+            )}
+          </label>
         </div>
       )}
 

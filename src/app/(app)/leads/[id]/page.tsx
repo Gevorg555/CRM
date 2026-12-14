@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { addActivity, blockLead, deleteActivity, deleteLead, unblockLead } from "@/app/actions/leads";
 import { saveAppointmentResult } from "@/app/actions/appointments";
 import { AppointmentResultForm } from "@/components/appointment-result-form";
+import { CallLink } from "@/components/call-link";
 import { LeadWorkspace } from "@/components/lead-workspace";
 import { ConfirmSubmit } from "@/components/submit-button";
 import { TaskList } from "@/components/task-list";
@@ -119,7 +120,11 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           <div className="mt-3 flex flex-wrap gap-2">
             {contact.kind === "ok" ? (
               <>
-                {lead.phone && <a href={phoneHref(lead.phone)} className={btn.primary}>📞 {lead.phone}</a>}
+                {lead.phone && (
+                  <CallLink leadId={lead.id} href={phoneHref(lead.phone)} className={btn.primary}>
+                    📞 {lead.phone}
+                  </CallLink>
+                )}
                 {lead.email && <a href={`mailto:${lead.email}`} className={btn.secondary}>✉️ {lead.email}</a>}
               </>
             ) : (
@@ -166,6 +171,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </>
         }
         action={addActivity.bind(null, lead.id)}
+        leadId={lead.id}
         status={lead.status}
         blacklisted={contact.kind === "blacklist"}
         users={users}
@@ -222,6 +228,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                         {a.reach && <OutcomeChip k={a.reach} />}
                         {a.outcome && <OutcomeChip k={a.outcome} />}
                         {!a.reach && !a.outcome && <span className="font-medium">{ACTIVITY_LABELS[a.type]}</span>}
+                        {a.type === "NOTIZ" && (a.reach || a.outcome) && (
+                          <span className="text-xs text-zinc-500" title="Ohne Klick auf Anrufen erfasst – zählt nicht als Anruf">Nachtrag</span>
+                        )}
                         <span className="text-xs text-zinc-400">
                           {fmtDateTime(a.createdAt)} · {a.user?.name ?? "—"}
                         </span>
@@ -285,7 +294,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                       {lead.contact2Phone && (
                         <div>
                           {canContact ? (
-                            <a href={phoneHref(lead.contact2Phone)} className="text-indigo-600 hover:underline">📞 {lead.contact2Phone}</a>
+                            <CallLink leadId={lead.id} href={phoneHref(lead.contact2Phone)} className="text-indigo-600 hover:underline">
+                              📞 {lead.contact2Phone}
+                            </CallLink>
                           ) : (
                             <span className="text-zinc-400">📞 {lead.contact2Phone}</span>
                           )}

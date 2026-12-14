@@ -2,8 +2,9 @@ import type { LeadStatus } from "@prisma/client";
 import { contactState } from "@/lib/contact";
 import { fmtDate } from "@/lib/format";
 import { phoneHref } from "@/lib/normalize";
+import { CallLink } from "./call-link";
 
-type L = { phone: string | null; status: LeadStatus; blockedUntil: Date | null };
+type L = { id: string; phone: string | null; status: LeadStatus; blockedUntil: Date | null };
 
 /** Telefonnummer als Klick-zum-Anrufen – außer bei Blacklist oder aktiver Sperre. */
 export function PhoneLink({ lead, className = "text-indigo-600 hover:underline" }: { lead: L; className?: string }) {
@@ -18,8 +19,8 @@ export function PhoneLink({ lead, className = "text-indigo-600 hover:underline" 
       </span>
     );
   return (
-    <a href={phoneHref(lead.phone)} className={className}>
+    <CallLink leadId={lead.id} href={phoneHref(lead.phone)} className={className}>
       📞 {lead.phone}
-    </a>
+    </CallLink>
   );
 }
